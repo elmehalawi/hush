@@ -28,6 +28,18 @@ function isVideoType(contentType: string) {
   return contentType.startsWith('video/');
 }
 
+// Fit a stack order to the current attachments. The album can change size
+// under us (a merged message expires or is deleted, or a reload regroups the
+// chat), so drop indices that no longer exist and put new ones at the bottom.
+function reconcileOrder(order: number[], count: number) {
+  const kept = order.filter(i => i < count);
+  if (kept.length === count) return kept;
+  for (let i = 0; i < count; i++) {
+    if (!kept.includes(i)) kept.push(i);
+  }
+  return kept;
+}
+
 // Stable pseudo-random rotations for the stack effect
 const STACK_ROTATIONS = [-8, 5.5, -6, 9, -7, 4.5, -9.5, 6.5];
 
@@ -49,13 +61,19 @@ interface AlbumViewProps {
 export const AlbumView = forwardRef<AlbumViewHandle, AlbumViewProps>(
   function AlbumView({attachments, isOutgoing, onPreview, onRightClick, corners, source}, ref) {
     // order[0] = top of stack (current), order[1] = one below, etc.
-    const [order, setOrder] = useState(() => attachments.map((_, i) => i));
+    const [storedOrder, setOrder] = useState(() => attachments.map((_, i) => i));
+    const order = useMemo(
+      () => reconcileOrder(storedOrder, attachments.length),
+      [storedOrder, attachments.length],
+    );
 
     // Tracks the top card's horizontal position — 1:1 with finger
     const swipeX = useRef(new Animated.Value(0)).current;
     // Tracks the departing card's "return to stack" animation (0 = off-screen, 1 = settled in stack)
     const returnAnim = useRef(new Animated.Value(1)).current;
-    const [departingIdx, setDepartingIdx] = useState<number | null>(null);
+    const [storedDepartingIdx, setDepartingIdx] = useState<number | null>(null);
+    const departingIdx =
+      storedDepartingIdx !== null && storedDepartingIdx < attachments.length ? storedDepartingIdx : null;
     const animating = useRef(false);
     const orderRef = useRef(order);
     orderRef.current = order;
