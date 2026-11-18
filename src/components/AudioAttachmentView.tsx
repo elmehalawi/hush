@@ -51,9 +51,14 @@ interface AudioAttachmentViewProps {
   filePath: string;
   isOutgoing: boolean;
   isFirstInGroup?: boolean;
+  // Right-click anywhere on the bubble, including its buttons, opens the
+  // message context menu (Reply, Save to Downloads, ...).
+  onRightClick?: (e: any) => void;
 }
 
-export function AudioAttachmentView({filePath, isOutgoing, isFirstInGroup = true}: AudioAttachmentViewProps) {
+const isRightClick = (e: any) => e?.nativeEvent?.button === 2;
+
+export function AudioAttachmentView({filePath, isOutgoing, isFirstInGroup = true, onRightClick}: AudioAttachmentViewProps) {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
   const [playing, setPlaying] = useState(false);
@@ -101,7 +106,12 @@ export function AudioAttachmentView({filePath, isOutgoing, isFirstInGroup = true
     };
   }, [filePath]);
 
-  const handlePlayPause = useCallback(() => {
+  const handlePressIn = useCallback((e: any) => {
+    if (isRightClick(e)) onRightClick?.(e);
+  }, [onRightClick]);
+
+  const handlePlayPause = useCallback((e?: any) => {
+    if (isRightClick(e)) return;
     if (playing) {
       PresageModule.pauseAudio();
       setPlaying(false);
@@ -120,6 +130,7 @@ export function AudioAttachmentView({filePath, isOutgoing, isFirstInGroup = true
 
   const handleSeek = useCallback(
     (event: any) => {
+      if (isRightClick(event)) return;
       const locationX = event.nativeEvent.locationX;
       if (waveformWidthRef.current > 0 && duration > 0) {
         const position = Math.max(0, Math.min(1, locationX / waveformWidthRef.current));
@@ -130,7 +141,8 @@ export function AudioAttachmentView({filePath, isOutgoing, isFirstInGroup = true
     [duration],
   );
 
-  const handleTranscribe = useCallback(() => {
+  const handleTranscribe = useCallback((e?: any) => {
+    if (isRightClick(e)) return;
     if (transcription || transcribing) return;
     setTranscribing(true);
     setTranscriptionError(null);
@@ -186,14 +198,15 @@ export function AudioAttachmentView({filePath, isOutgoing, isFirstInGroup = true
     : (isDark ? '#EBEBF0' : '#1C1C1E');
 
   return (
-    <View style={[styles.bubble, {backgroundColor: bubbleBg}, isOutgoing ? styles.bubbleOutgoing : styles.bubbleIncoming, !isFirstInGroup && (isOutgoing ? {borderTopRightRadius: 4} : {borderTopLeftRadius: 4})]}>
+    <Pressable onPressIn={handlePressIn} style={[styles.bubble, {backgroundColor: bubbleBg}, isOutgoing ? styles.bubbleOutgoing : styles.bubbleIncoming, !isFirstInGroup && (isOutgoing ? {borderTopRightRadius: 4} : {borderTopLeftRadius: 4})]}>
       <View style={styles.topRow}>
-        <Pressable onPress={handlePlayPause} style={[styles.playButton, {backgroundColor: playBtnBg}]}>
+        <Pressable onPressIn={handlePressIn} onPress={handlePlayPause} style={[styles.playButton, {backgroundColor: playBtnBg}]}>
           <Text style={[styles.playIcon, {color: playIconColor}]}>
             {playing ? '\u23F8' : '\u25B6'}
           </Text>
         </Pressable>
         <Pressable
+          onPressIn={handlePressIn}
           onPress={handleSeek}
           style={styles.waveformPressable}
         >
@@ -220,6 +233,7 @@ export function AudioAttachmentView({filePath, isOutgoing, isFirstInGroup = true
         </Pressable>
         <Text style={[styles.timeLabel, {color: timeColor}]}>{displayTime}</Text>
         <Pressable
+          onPressIn={handlePressIn}
           onPress={handleTranscribe}
           style={[styles.transcribeButton, transcription ? styles.transcribeButtonActive : null]}
           disabled={transcribing}
@@ -239,7 +253,7 @@ export function AudioAttachmentView({filePath, isOutgoing, isFirstInGroup = true
           <Text style={[styles.transcriptionText, {color: 'rgba(255,59,48,0.8)', fontSize: 11}]}>{transcriptionError}</Text>
         </View>
       ) : null}
-    </View>
+    </Pressable>
   );
 }
 

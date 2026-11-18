@@ -653,6 +653,7 @@ export function MessageBubble({message, isGroup, isFirstInGroup = true, isLastIn
           filePath={attachment.filePath!}
           isOutgoing={isOutgoing}
           isFirstInGroup={isFirstInGroup}
+          onRightClick={(e) => handleBubblePressIn(e, attachment)}
         />
       ))}
     </View>

@@ -1702,9 +1702,12 @@ class PresageModule: RCTEventEmitter {
         formatter.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
         let stamp = formatter.string(from: Date())
         let ext = (cachedPath as NSString).pathExtension
+        // Voice notes never carry a sender filename, so name them for what they are
+        let isAudio = UTType(filenameExtension: ext)?.conforms(to: .audio) ?? false
+        let base = isAudio ? "Hush Voice Message" : "Hush Attachment"
         return ext.isEmpty
-            ? "Hush Attachment \(stamp)"
-            : "Hush Attachment \(stamp).\(ext)"
+            ? "\(base) \(stamp)"
+            : "\(base) \(stamp).\(ext)"
     }
 
     @objc private func handleSaveToDownloads(_ sender: NSMenuItem) {
