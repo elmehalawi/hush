@@ -263,6 +263,34 @@ class PresageModule: RCTEventEmitter {
         }
     }
 
+    @objc(getGroupMembers:fetchMissing:resolver:rejecter:)
+    func getGroupMembers(_ channelId: String, fetchMissing: Bool, resolver: @escaping RCTPromiseResolveBlock, rejecter: @escaping RCTPromiseRejectBlock) {
+        guard let client = client else {
+            rejecter("NOT_INITIALIZED", "Client not initialized", nil)
+            return
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let members = try client.getGroupMembers(channelId: channelId, fetchMissing: fetchMissing)
+                resolver(members.map { member -> [String: Any?] in
+                    [
+                        "uuid": member.uuid,
+                        // Same fallback as the chat list for people Signal has no name for
+                        "name": member.name.isEmpty
+                            ? self.findContactName(phoneNumber: member.phoneNumber) ?? ""
+                            : member.name,
+                        "phoneNumber": member.phoneNumber,
+                        "avatarPath": member.avatarPath,
+                        "isSelf": member.isSelf,
+                    ]
+                })
+            } catch {
+                rejecter("GET_MEMBERS_ERROR", "Failed to get group members: \(error.localizedDescription)", error)
+            }
+        }
+    }
+
     @objc(getMessages:limit:resolver:rejecter:)
     func getMessages(_ channelId: String, limit: UInt32, resolver: @escaping RCTPromiseResolveBlock, rejecter: @escaping RCTPromiseRejectBlock) {
         guard let client = client else {
@@ -281,8 +309,8 @@ class PresageModule: RCTEventEmitter {
         }
     }
 
-    @objc(sendMessage:text:resolver:rejecter:)
-    func sendMessage(_ channelId: String, text: String, resolver: @escaping RCTPromiseResolveBlock, rejecter: @escaping RCTPromiseRejectBlock) {
+    @objc(sendMessage:text:mentions:resolver:rejecter:)
+    func sendMessage(_ channelId: String, text: String, mentions: [[String: Any]], resolver: @escaping RCTPromiseResolveBlock, rejecter: @escaping RCTPromiseRejectBlock) {
         guard let client = client else {
             rejecter("NOT_INITIALIZED", "Client not initialized", nil)
             return
@@ -290,7 +318,7 @@ class PresageModule: RCTEventEmitter {
 
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                let message = try client.sendMessage(channelId: channelId, text: text)
+                let message = try client.sendMessage(channelId: channelId, text: text, mentions: self.parseMentions(mentions))
                 resolver(self.messageToDict(message))
             } catch {
                 rejecter("SEND_ERROR", "Failed to send message: \(error.localizedDescription)", error)
@@ -656,8 +684,8 @@ class PresageModule: RCTEventEmitter {
 
     // MARK: - Attachment Sending
 
-    @objc(sendMessageWithAttachments:text:attachmentPaths:resolver:rejecter:)
-    func sendMessageWithAttachments(_ channelId: String, text: String?, attachmentPaths: [String], resolver: @escaping RCTPromiseResolveBlock, rejecter: @escaping RCTPromiseRejectBlock) {
+    @objc(sendMessageWithAttachments:text:attachmentPaths:mentions:resolver:rejecter:)
+    func sendMessageWithAttachments(_ channelId: String, text: String?, attachmentPaths: [String], mentions: [[String: Any]], resolver: @escaping RCTPromiseResolveBlock, rejecter: @escaping RCTPromiseRejectBlock) {
         guard let client = client else {
             rejecter("NOT_INITIALIZED", "Client not initialized", nil)
             return
@@ -668,7 +696,8 @@ class PresageModule: RCTEventEmitter {
                 let message = try client.sendMessageWithAttachments(
                     channelId: channelId,
                     text: text,
-                    attachmentPaths: attachmentPaths
+                    attachmentPaths: attachmentPaths,
+                    mentions: self.parseMentions(mentions)
                 )
                 resolver(self.messageToDict(message))
             } catch {
@@ -795,8 +824,8 @@ class PresageModule: RCTEventEmitter {
         return nil
     }
 
-    @objc(sendMessageWithPreviews:text:attachmentPaths:linkPreviews:resolver:rejecter:)
-    func sendMessageWithPreviews(_ channelId: String, text: String?, attachmentPaths: [String], linkPreviews: [[String: Any]], resolver: @escaping RCTPromiseResolveBlock, rejecter: @escaping RCTPromiseRejectBlock) {
+    @objc(sendMessageWithPreviews:text:attachmentPaths:linkPreviews:mentions:resolver:rejecter:)
+    func sendMessageWithPreviews(_ channelId: String, text: String?, attachmentPaths: [String], linkPreviews: [[String: Any]], mentions: [[String: Any]], resolver: @escaping RCTPromiseResolveBlock, rejecter: @escaping RCTPromiseRejectBlock) {
         guard let client = client else {
             rejecter("NOT_INITIALIZED", "Client not initialized", nil)
             return
@@ -817,7 +846,8 @@ class PresageModule: RCTEventEmitter {
                     channelId: channelId,
                     text: text,
                     attachmentPaths: attachmentPaths,
-                    linkPreviews: previews
+                    linkPreviews: previews,
+                    mentions: self.parseMentions(mentions)
                 )
                 resolver(self.messageToDict(message))
             } catch {
@@ -826,8 +856,8 @@ class PresageModule: RCTEventEmitter {
         }
     }
 
-    @objc(sendMessageWithQuote:text:attachmentPaths:linkPreviews:quote:resolver:rejecter:)
-    func sendMessageWithQuote(_ channelId: String, text: String?, attachmentPaths: [String], linkPreviews: [[String: Any]], quote: [String: Any], resolver: @escaping RCTPromiseResolveBlock, rejecter: @escaping RCTPromiseRejectBlock) {
+    @objc(sendMessageWithQuote:text:attachmentPaths:linkPreviews:quote:mentions:resolver:rejecter:)
+    func sendMessageWithQuote(_ channelId: String, text: String?, attachmentPaths: [String], linkPreviews: [[String: Any]], quote: [String: Any], mentions: [[String: Any]], resolver: @escaping RCTPromiseResolveBlock, rejecter: @escaping RCTPromiseRejectBlock) {
         guard let client = client else {
             rejecter("NOT_INITIALIZED", "Client not initialized", nil)
             return
@@ -848,14 +878,16 @@ class PresageModule: RCTEventEmitter {
                     id: (quote["id"] as? NSNumber)?.uint64Value ?? 0,
                     authorId: quote["authorId"] as? String ?? "",
                     authorName: quote["authorName"] as? String,
-                    text: quote["text"] as? String
+                    text: quote["text"] as? String,
+                    mentions: self.parseMentions(quote["mentions"] as? [[String: Any]] ?? [])
                 )
                 let message = try client.sendMessageWithQuote(
                     channelId: channelId,
                     text: text,
                     attachmentPaths: attachmentPaths,
                     linkPreviews: previews,
-                    quote: quoteObj
+                    quote: quoteObj,
+                    mentions: self.parseMentions(mentions)
                 )
                 resolver(self.messageToDict(message))
             } catch {
@@ -1590,8 +1622,8 @@ class PresageModule: RCTEventEmitter {
 
     // MARK: - Message Context Menu
 
-    @objc(showMessageContextMenu:messageTimestamp:messageSenderId:messageSenderName:channelId:existingReactionEmoji:attachmentFilePath:attachmentFileName:)
-    func showMessageContextMenu(_ messageBody: String, messageTimestamp: Double, messageSenderId: String, messageSenderName: String, channelId: String, existingReactionEmoji: String, attachmentFilePath: String, attachmentFileName: String) {
+    @objc(showMessageContextMenu:mentions:messageTimestamp:messageSenderId:messageSenderName:channelId:existingReactionEmoji:attachmentFilePath:attachmentFileName:)
+    func showMessageContextMenu(_ messageBody: String, mentions: [[String: Any]], messageTimestamp: Double, messageSenderId: String, messageSenderName: String, channelId: String, existingReactionEmoji: String, attachmentFilePath: String, attachmentFileName: String) {
         DispatchQueue.main.async {
             let menu = NSMenu()
 
@@ -1622,6 +1654,7 @@ class PresageModule: RCTEventEmitter {
                 "authorId": messageSenderId,
                 "authorName": messageSenderName,
                 "text": messageBody,
+                "mentions": mentions,
             ] as [String: Any]
             replyItem.target = self
             menu.addItem(replyItem)
@@ -1986,6 +2019,15 @@ class PresageModule: RCTEventEmitter {
         ]
     }
 
+    private func parseMentions(_ dicts: [[String: Any]]) -> [Mention] {
+        return dicts.compactMap { dict in
+            guard let start = (dict["start"] as? NSNumber)?.uint32Value,
+                  let length = (dict["length"] as? NSNumber)?.uint32Value,
+                  let uuid = dict["uuid"] as? String else { return nil }
+            return Mention(start: start, length: length, uuid: uuid, name: dict["name"] as? String ?? "")
+        }
+    }
+
     private func linkPreviewToDict(_ preview: LinkPreview) -> [String: Any?] {
         return [
             "url": preview.url,
@@ -2027,6 +2069,7 @@ class PresageModule: RCTEventEmitter {
             "authorId": quote.authorId,
             "authorName": quote.authorName,
             "text": quote.text,
+            "mentions": quote.mentions.map { mentionToDict($0) },
         ]
     }
 

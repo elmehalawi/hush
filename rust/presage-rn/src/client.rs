@@ -28,7 +28,7 @@ use crate::callbacks::{CallEventListener, LinkingCallback, MessageListener};
 use crate::error::SignalError;
 use crate::expiry::{self, Expiry};
 use crate::signaling::{call_message_to_ringrtc, is_hangup_for_self, ringrtc_to_call_message};
-use crate::types::{Attachment, CallDirection, CallInfo, Channel, LinkPreview, LinkPreviewData, Mention, Message, MessageStatus, MessageType, Quote, Reaction, ReactionEvent, SessionInfo};
+use crate::types::{Attachment, CallDirection, CallInfo, Channel, GroupMember, LinkPreview, LinkPreviewData, Mention, Message, MessageStatus, MessageType, Quote, Reaction, ReactionEvent, SessionInfo};
 use ringrtc::common::CallId;
 
 type PresageManager = presage::Manager<SqliteStore, Registered>;
@@ -761,15 +761,13 @@ impl SignalClient {
                 }
                 // Resolve mentions and replace U+FFFC placeholders in body
                 if !raw_mentions.is_empty() {
-                    let mut resolved = resolve_mentions(&raw_mentions, manager).await;
-                    if let Some(ref body) = msg.body {
-                        let new_body = replace_mention_placeholders(body, &mut resolved);
-                        msg.body = Some(new_body);
-                    }
-                    msg.mentions = resolved;
+                    let (body, mentions) =
+                        resolve_body(msg.body.as_deref(), &raw_mentions, manager).await;
+                    msg.body = body;
+                    msg.mentions = mentions;
                 }
                 // Resolve quote author name
-                if let Some((quote_id, ref author_aci, ref quote_text)) = raw_quote {
+                if let Some((quote_id, ref author_aci, ref quote_text, ref quote_mentions)) = raw_quote {
                     let author_name = if let Ok(uuid) = author_aci.parse::<Uuid>() {
                         if uuid == my_user_id {
                             Some("You".to_string())
@@ -783,11 +781,14 @@ impl SignalClient {
                     } else {
                         None
                     };
+                    let (quote_text, quote_mentions) =
+                        resolve_body(quote_text.as_deref(), quote_mentions, manager).await;
                     msg.quote = Some(Quote {
                         id: quote_id,
                         author_id: author_aci.clone(),
                         author_name,
-                        text: quote_text.clone(),
+                        text: quote_text,
+                        mentions: quote_mentions,
                     });
                 }
                 messages.push(msg);
@@ -850,7 +851,12 @@ impl SignalClient {
     }
 
     /// Send a text message to a channel
-    pub fn send_message(&self, channel_id: String, text: String) -> Result<Message, SignalError> {
+    pub fn send_message(
+        &self,
+        channel_id: String,
+        text: String,
+        mentions: Vec<Mention>,
+    ) -> Result<Message, SignalError> {
         let mut manager_guard = self.manager.write();
         let manager = manager_guard.as_mut().ok_or(SignalError::NotLinked)?;
 
@@ -876,9 +882,12 @@ impl SignalClient {
                 .unwrap()
                 .as_millis() as u64;
 
+            let (body, body_ranges) = encode_mentions(&text, &mentions);
             let mut data_message = DataMessage {
-                body: Some(text.clone()),
+                body: Some(body),
                 timestamp: Some(timestamp),
+                required_protocol_version: mentions_protocol_version(&body_ranges),
+                body_ranges,
                 ..Default::default()
             };
             let expire_timer =
@@ -948,7 +957,7 @@ impl SignalClient {
                 status: MessageStatus::Sent,
                 attachments: vec![],
                 reactions: vec![],
-                mentions: vec![],
+                mentions,
                 read_by: vec![],
                 previews: vec![],
                 quote: None,
@@ -966,6 +975,7 @@ impl SignalClient {
         channel_id: String,
         text: Option<String>,
         attachment_paths: Vec<String>,
+        mentions: Vec<Mention>,
     ) -> Result<Message, SignalError> {
         let mut manager_guard = self.manager.write();
         let manager = manager_guard.as_mut().ok_or(SignalError::NotLinked)?;
@@ -1037,9 +1047,12 @@ impl SignalClient {
                 }
 
                 // Build data message
+                let (body, body_ranges) = encode_optional_mentions(text.as_deref(), &mentions);
                 let mut data_message = DataMessage {
-                    body: text.clone(),
+                    body,
                     timestamp: Some(timestamp),
+                    required_protocol_version: mentions_protocol_version(&body_ranges),
+                    body_ranges,
                     attachments: pointers,
                     ..Default::default()
                 };
@@ -1112,7 +1125,7 @@ impl SignalClient {
                     status: MessageStatus::Sent,
                     attachments,
                     reactions: vec![],
-                    mentions: vec![],
+                    mentions,
                     read_by: vec![],
                     previews: vec![],
                     quote: None,
@@ -1131,6 +1144,7 @@ impl SignalClient {
         text: Option<String>,
         attachment_paths: Vec<String>,
         link_previews: Vec<LinkPreviewData>,
+        mentions: Vec<Mention>,
     ) -> Result<Message, SignalError> {
         let mut manager_guard = self.manager.write();
         let manager = manager_guard.as_mut().ok_or(SignalError::NotLinked)?;
@@ -1261,9 +1275,12 @@ impl SignalClient {
                     .collect();
 
                 // Build data message
+                let (body, body_ranges) = encode_optional_mentions(text.as_deref(), &mentions);
                 let mut data_message = DataMessage {
-                    body: text.clone(),
+                    body,
                     timestamp: Some(timestamp),
+                    required_protocol_version: mentions_protocol_version(&body_ranges),
+                    body_ranges,
                     attachments: attachment_pointers,
                     preview: proto_previews,
                     ..Default::default()
@@ -1359,7 +1376,7 @@ impl SignalClient {
                     status: MessageStatus::Sent,
                     attachments,
                     reactions: vec![],
-                    mentions: vec![],
+                    mentions,
                     read_by: vec![],
                     previews,
                     quote: None,
@@ -1379,6 +1396,7 @@ impl SignalClient {
         attachment_paths: Vec<String>,
         link_previews: Vec<LinkPreviewData>,
         quote: Quote,
+        mentions: Vec<Mention>,
     ) -> Result<Message, SignalError> {
         let mut manager_guard = self.manager.write();
         let manager = manager_guard.as_mut().ok_or(SignalError::NotLinked)?;
@@ -1504,15 +1522,22 @@ impl SignalClient {
                     .collect();
 
                 // Build data message with quote
+                let (body, body_ranges) = encode_optional_mentions(text.as_deref(), &mentions);
+                let (quote_text, quote_ranges) =
+                    encode_optional_mentions(quote.text.as_deref(), &quote.mentions);
                 let mut data_message = DataMessage {
-                    body: text.clone(),
+                    body,
                     timestamp: Some(timestamp),
+                    required_protocol_version: mentions_protocol_version(&body_ranges)
+                        .or(mentions_protocol_version(&quote_ranges)),
+                    body_ranges,
                     attachments: attachment_pointers,
                     preview: proto_previews,
                     quote: Some(presage::proto::data_message::Quote {
                         id: Some(quote.id),
                         author_aci: Some(quote.author_id.clone()),
-                        text: quote.text.clone(),
+                        text: quote_text,
+                        body_ranges: quote_ranges,
                         ..Default::default()
                     }),
                     ..Default::default()
@@ -1608,7 +1633,7 @@ impl SignalClient {
                     status: MessageStatus::Sent,
                     attachments,
                     reactions: vec![],
-                    mentions: vec![],
+                    mentions,
                     read_by: vec![],
                     previews,
                     quote: Some(quote_for_return),
@@ -1616,6 +1641,73 @@ impl SignalClient {
                     edited: false,
                     expire_timer,
                 })
+            })
+        })
+    }
+
+    /// Members of a group, for the @-mention picker. Names come from the local
+    /// store; with `fetch_missing`, profiles of members we have no name for are
+    /// downloaded as well.
+    pub fn get_group_members(
+        &self,
+        channel_id: String,
+        fetch_missing: bool,
+    ) -> Result<Vec<GroupMember>, SignalError> {
+        let key: [u8; 32] = hex::decode(&channel_id)
+            .ok()
+            .and_then(|b| b.try_into().ok())
+            .ok_or_else(|| SignalError::ParseError {
+                message: "Invalid group ID".to_string(),
+            })?;
+        // Work on a clone so slow profile downloads don't hold up sending
+        let mut manager = self
+            .manager
+            .read()
+            .as_ref()
+            .cloned()
+            .ok_or(SignalError::NotLinked)?;
+        let my_user_id = *self.user_id.read();
+        let avatars_dir = self.data_dir.join("avatars");
+
+        stacker::maybe_grow(512 * 1024, 8 * 1024 * 1024, || {
+            let local = tokio::task::LocalSet::new();
+            local.block_on(&self.runtime, async {
+                let group = manager
+                    .store()
+                    .group(key)
+                    .await
+                    .map_err(|e| SignalError::StorageError {
+                        message: format!("Failed to load group: {}", e),
+                    })?;
+                let mut members = Vec::new();
+                for member in group.map(|g| g.members).unwrap_or_default() {
+                    let uuid = Uuid::from(member.aci);
+                    let sid = ServiceId::from(member.aci);
+                    let (mut name, phone_number) =
+                        resolve_contact_name_readonly(&manager, uuid, &sid).await;
+                    if name.is_empty() {
+                        name = stored_profile_name(&manager, uuid, member.profile_key).await;
+                    }
+                    if name.is_empty() && fetch_missing {
+                        match manager.retrieve_profile_by_uuid(uuid, member.profile_key).await {
+                            Ok(profile) => {
+                                name = profile.name.map(|n| n.to_string()).unwrap_or_default()
+                            }
+                            Err(e) => warn!("Failed to fetch profile of member {}: {}", uuid, e),
+                        }
+                    }
+                    let avatar_file = avatars_dir.join(uuid.to_string());
+                    members.push(GroupMember {
+                        uuid: uuid.to_string(),
+                        name,
+                        phone_number,
+                        avatar_path: avatar_file
+                            .exists()
+                            .then(|| avatar_file.to_string_lossy().to_string()),
+                        is_self: my_user_id == Some(uuid),
+                    });
+                }
+                Ok(members)
             })
         })
     }
@@ -2173,16 +2265,14 @@ impl SignalClient {
 
                                             // Resolve mentions and replace U+FFFC placeholders
                                             if !raw_mentions.is_empty() {
-                                                let mut resolved = resolve_mentions(&raw_mentions, &manager_for_attachments).await;
-                                                if let Some(ref body) = message.body {
-                                                    let new_body = replace_mention_placeholders(body, &mut resolved);
-                                                    message.body = Some(new_body);
-                                                }
-                                                message.mentions = resolved;
+                                                let (body, mentions) =
+                                                    resolve_body(message.body.as_deref(), &raw_mentions, &manager_for_attachments).await;
+                                                message.body = body;
+                                                message.mentions = mentions;
                                             }
 
                                             // Resolve quote author name
-                                            if let Some((quote_id, ref author_aci, ref quote_text)) = raw_quote {
+                                            if let Some((quote_id, ref author_aci, ref quote_text, ref quote_mentions)) = raw_quote {
                                                 let author_name = if let Ok(uuid) = author_aci.parse::<Uuid>() {
                                                     if uuid == my_user_id {
                                                         Some("You".to_string())
@@ -2194,11 +2284,14 @@ impl SignalClient {
                                                 } else {
                                                     None
                                                 };
+                                                let (quote_text, quote_mentions) =
+                                                    resolve_body(quote_text.as_deref(), quote_mentions, &manager_for_attachments).await;
                                                 message.quote = Some(Quote {
                                                     id: quote_id,
                                                     author_id: author_aci.clone(),
                                                     author_name,
-                                                    text: quote_text.clone(),
+                                                    text: quote_text,
+                                                    mentions: quote_mentions,
                                                 });
                                             }
 
@@ -3424,7 +3517,7 @@ enum ProcessedContent {
         Vec<AttachmentPointer>,
         Vec<(u32, u32, String)>,
         Vec<(LinkPreview, Option<AttachmentPointer>)>,
-        Option<(u64, String, Option<String>)>,
+        Option<RawQuote>,
     ),
     /// An edit of an existing message. The inner `Message` carries the NEW content
     /// keyed under the ORIGINAL (target) timestamp and has `edited = true`. The
@@ -3435,7 +3528,7 @@ enum ProcessedContent {
         Vec<AttachmentPointer>,
         Vec<(u32, u32, String)>,
         Vec<(LinkPreview, Option<AttachmentPointer>)>,
-        Option<(u64, String, Option<String>)>,
+        Option<RawQuote>,
         u64,
     ),
     /// A reaction on an existing message
@@ -3676,8 +3769,11 @@ fn extract_mentions(body_ranges: &[presage::proto::BodyRange]) -> Vec<(u32, u32,
     mentions
 }
 
-/// Extract raw quote data from a DataMessage: (id, author_aci, text)
-fn extract_raw_quote(dm: &DataMessage) -> Option<(u64, String, Option<String>)> {
+/// Raw quote data: (id, author_aci, text, mentions in the text)
+type RawQuote = (u64, String, Option<String>, Vec<(u32, u32, String)>);
+
+/// Extract raw quote data from a DataMessage.
+fn extract_raw_quote(dm: &DataMessage) -> Option<RawQuote> {
     let q = dm.quote.as_ref()?;
     let id = q.id?;
     // Try string ACI first, then binary
@@ -3688,27 +3784,31 @@ fn extract_raw_quote(dm: &DataMessage) -> Option<(u64, String, Option<String>)> 
     } else {
         return None;
     };
-    Some((id, author_aci, q.text.clone()))
+    Some((id, author_aci, q.text.clone(), extract_mentions(&q.body_ranges)))
 }
 
 /// Resolve raw mention tuples into Mention structs by looking up display names.
+///
+/// A mention carries only the person's ACI; like the official clients, each
+/// reader sees the name *they* know that person by.
 async fn resolve_mentions(
     raw: &[(u32, u32, String)],
     manager: &PresageManager,
 ) -> Vec<Mention> {
     let mut resolved = Vec::with_capacity(raw.len());
     for (start, length, uuid_str) in raw {
-        let name = if let Ok(uuid) = uuid_str.parse::<Uuid>() {
+        let mut name = String::new();
+        if let Ok(uuid) = uuid_str.parse::<Uuid>() {
             let sid = ServiceId::from(Aci::from(uuid));
-            let (n, _) = resolve_contact_name_readonly(manager, uuid, &sid).await;
-            if n.is_empty() {
-                uuid_str.clone()
-            } else {
-                n
+            name = resolve_contact_name_readonly(manager, uuid, &sid).await.0;
+            if name.is_empty() && uuid == manager.registration_data().service_ids.aci {
+                let key = manager.registration_data().profile_key();
+                name = stored_profile_name(manager, uuid, key).await;
             }
-        } else {
-            uuid_str.clone()
-        };
+        }
+        if name.is_empty() {
+            name = "Unknown".to_string();
+        }
         resolved.push(Mention {
             start: *start,
             length: *length,
@@ -3719,39 +3819,112 @@ async fn resolve_mentions(
     resolved
 }
 
-/// Replace U+FFFC placeholder characters in body text with @Name for each mention.
-/// Mentions must be sorted by start position. Adjusts mention start positions in-place
-/// to account for the replacement.
-fn replace_mention_placeholders(body: &str, mentions: &mut [Mention]) -> String {
-    if mentions.is_empty() {
-        return body.to_string();
+/// Turn text as sent over the wire into display text: each mention's
+/// placeholder becomes "@Name", and the returned mentions locate those names.
+async fn resolve_body(
+    text: Option<&str>,
+    raw_mentions: &[(u32, u32, String)],
+    manager: &PresageManager,
+) -> (Option<String>, Vec<Mention>) {
+    let Some(text) = text else {
+        return (None, vec![]);
+    };
+    if raw_mentions.is_empty() {
+        return (Some(text.to_string()), vec![]);
     }
-    // Sort by start position descending so replacements don't shift earlier offsets
-    mentions.sort_by(|a, b| b.start.cmp(&a.start));
-    let mut chars: Vec<char> = body.chars().collect();
-    for mention in mentions.iter() {
+    let mut mentions = resolve_mentions(raw_mentions, manager).await;
+    let body = replace_mention_placeholders(text, &mut mentions);
+    (Some(body), mentions)
+}
+
+/// Name from an already-downloaded profile, or empty.
+async fn stored_profile_name(manager: &PresageManager, uuid: Uuid, key: ProfileKey) -> String {
+    match manager.store().profile(uuid, key).await {
+        Ok(Some(profile)) => profile.name.map(|n| n.to_string()).unwrap_or_default(),
+        _ => String::new(),
+    }
+}
+
+/// Replace the U+FFFC placeholder of each mention in body text with "@Name",
+/// moving the mentions to where the names ended up. Offsets are in UTF-16 code
+/// units, both on the wire and in JavaScript. Mentions that are out of bounds
+/// or overlap an earlier one are dropped.
+fn replace_mention_placeholders(body: &str, mentions: &mut Vec<Mention>) -> String {
+    let units: Vec<u16> = body.encode_utf16().collect();
+    let mut out: Vec<u16> = Vec::with_capacity(units.len());
+    let mut cursor = 0;
+    mentions.sort_by_key(|m| m.start);
+    mentions.retain_mut(|mention| {
         let start = mention.start as usize;
-        let length = mention.length as usize;
-        if start < chars.len() {
-            let replacement: Vec<char> = format!("@{}", mention.name).chars().collect();
-            let end = (start + length).min(chars.len());
-            chars.splice(start..end, replacement);
+        let end = start.saturating_add(mention.length as usize);
+        if start < cursor || end > units.len() || start == end {
+            return false;
         }
+        out.extend_from_slice(&units[cursor..start]);
+        mention.start = out.len() as u32;
+        out.push(b'@' as u16);
+        out.extend(mention.name.encode_utf16());
+        mention.length = out.len() as u32 - mention.start;
+        cursor = end;
+        true
+    });
+    out.extend_from_slice(&units[cursor..]);
+    String::from_utf16_lossy(&out)
+}
+
+/// The inverse of `replace_mention_placeholders`, for sending: collapse each
+/// "@Name" to a U+FFFC placeholder and describe who it stands for in a body
+/// range. The name itself is never sent, since it may be a private one from
+/// the user's own contacts.
+fn encode_mentions(text: &str, mentions: &[Mention]) -> (String, Vec<presage::proto::BodyRange>) {
+    use presage::proto::body_range::AssociatedValue;
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let mut sorted: Vec<&Mention> = mentions.iter().collect();
+    sorted.sort_by_key(|m| m.start);
+
+    let mut out: Vec<u16> = Vec::with_capacity(units.len());
+    let mut ranges = Vec::new();
+    let mut cursor = 0;
+    for mention in sorted {
+        let start = mention.start as usize;
+        let end = start.saturating_add(mention.length as usize);
+        let Ok(uuid) = mention.uuid.parse::<Uuid>() else {
+            continue;
+        };
+        if start < cursor || end > units.len() || start == end {
+            continue;
+        }
+        out.extend_from_slice(&units[cursor..start]);
+        ranges.push(presage::proto::BodyRange {
+            start: Some(out.len() as u32),
+            length: Some(1),
+            // Official clients send only the binary form now
+            associated_value: Some(AssociatedValue::MentionAciBinary(uuid.as_bytes().to_vec())),
+        });
+        out.push(0xFFFC);
+        cursor = end;
     }
-    // Now re-sort ascending and fix up start positions
-    mentions.sort_by(|a, b| a.start.cmp(&b.start));
-    // Recalculate start offsets based on the new string
-    let result: String = chars.into_iter().collect();
-    let mut offset: i64 = 0;
-    for mention in mentions.iter_mut() {
-        let old_start = mention.start as i64;
-        mention.start = (old_start + offset) as u32;
-        let replacement_len = format!("@{}", mention.name).len() as i64;
-        let original_len = mention.length as i64;
-        offset += replacement_len - original_len;
-        mention.length = replacement_len as u32;
+    out.extend_from_slice(&units[cursor..]);
+    (String::from_utf16_lossy(&out), ranges)
+}
+
+fn encode_optional_mentions(
+    text: Option<&str>,
+    mentions: &[Mention],
+) -> (Option<String>, Vec<presage::proto::BodyRange>) {
+    match text {
+        Some(text) => {
+            let (body, ranges) = encode_mentions(text, mentions);
+            (Some(body), ranges)
+        }
+        None => (None, vec![]),
     }
-    result
+}
+
+/// Clients too old to understand mentions are told so by this version.
+fn mentions_protocol_version(ranges: &[presage::proto::BodyRange]) -> Option<u32> {
+    use presage::proto::data_message::ProtocolVersion;
+    (!ranges.is_empty()).then_some(ProtocolVersion::Mentions as u32)
 }
 
 /// Build a `ProcessedContent::Edit` from an edit's new `DataMessage`.
@@ -4618,5 +4791,59 @@ async fn download_and_save_attachment(
                 size,
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod mention_tests {
+    use super::*;
+
+    const ALICE: &str = "11111111-2222-3333-4444-555555555555";
+    const BOB: &str = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+
+    fn mention(start: u32, length: u32, uuid: &str, name: &str) -> Mention {
+        Mention { start, length, uuid: uuid.into(), name: name.into() }
+    }
+
+    fn at(text: &str, m: &Mention) -> String {
+        let units: Vec<u16> = text.encode_utf16().collect();
+        String::from_utf16(&units[m.start as usize..(m.start + m.length) as usize]).unwrap()
+    }
+
+    #[test]
+    fn placeholders_become_names_at_utf16_offsets() {
+        // The emoji is two UTF-16 units, and "Zoë" is longer in UTF-8 than UTF-16
+        let mut mentions = vec![mention(8, 1, BOB, "Bob"), mention(3, 1, ALICE, "Zoë 🎈")];
+        let body = replace_mention_placeholders("👋 \u{FFFC} and\u{FFFC}!", &mut mentions);
+        assert_eq!(body, "👋 @Zoë 🎈 and@Bob!");
+        assert_eq!(at(&body, &mentions[0]), "@Zoë 🎈");
+        assert_eq!(at(&body, &mentions[1]), "@Bob");
+    }
+
+    #[test]
+    fn invalid_ranges_are_dropped() {
+        let mut mentions = vec![mention(0, 1, ALICE, "A"), mention(0, 1, BOB, "B"), mention(9, 1, BOB, "B")];
+        assert_eq!(replace_mention_placeholders("\u{FFFC} hi", &mut mentions), "@A hi");
+        assert_eq!(mentions.len(), 1);
+        assert_eq!(encode_mentions("hi", &[mention(1, 5, ALICE, "A")]), ("hi".into(), vec![]));
+    }
+
+    #[test]
+    fn encoding_round_trips_without_leaking_names() {
+        let text = "👋 @Zoë 🎈 and @Bob";
+        let sent = [mention(3, 7, ALICE, "Zoë 🎈"), mention(15, 4, BOB, "Bob")];
+        let (body, ranges) = encode_mentions(text, &sent);
+        assert_eq!(body, "👋 \u{FFFC} and \u{FFFC}");
+        assert_eq!(mentions_protocol_version(&ranges), Some(6));
+
+        let raw = extract_mentions(&ranges);
+        assert_eq!(raw, vec![(3, 1, ALICE.to_string()), (9, 1, BOB.to_string())]);
+        let mut back: Vec<Mention> = raw
+            .iter()
+            .zip(["Zoë 🎈", "Bob"])
+            .map(|((s, l, u), n)| mention(*s, *l, u, n))
+            .collect();
+        assert_eq!(replace_mention_placeholders(&body, &mut back), text);
+        assert_eq!((back[1].start, back[1].length), (15, 4));
     }
 }

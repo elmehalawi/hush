@@ -523,6 +523,13 @@ public protocol SignalClientProtocol : AnyObject {
     func getChannels() throws  -> [Channel]
     
     /**
+     * Members of a group, for the @-mention picker. Names come from the local
+     * store; with `fetch_missing`, profiles of members we have no name for are
+     * downloaded as well.
+     */
+    func getGroupMembers(channelId: String, fetchMissing: Bool) throws  -> [GroupMember]
+    
+    /**
      * Get messages for a specific channel
      */
     func getMessages(channelId: String, limit: UInt32) throws  -> [Message]
@@ -565,22 +572,22 @@ public protocol SignalClientProtocol : AnyObject {
     /**
      * Send a text message to a channel
      */
-    func sendMessage(channelId: String, text: String) throws  -> Message
+    func sendMessage(channelId: String, text: String, mentions: [Mention]) throws  -> Message
     
     /**
      * Send a message with file attachments to a channel
      */
-    func sendMessageWithAttachments(channelId: String, text: String?, attachmentPaths: [String]) throws  -> Message
+    func sendMessageWithAttachments(channelId: String, text: String?, attachmentPaths: [String], mentions: [Mention]) throws  -> Message
     
     /**
      * Send a message with link previews (and optional attachments) to a channel
      */
-    func sendMessageWithPreviews(channelId: String, text: String?, attachmentPaths: [String], linkPreviews: [LinkPreviewData]) throws  -> Message
+    func sendMessageWithPreviews(channelId: String, text: String?, attachmentPaths: [String], linkPreviews: [LinkPreviewData], mentions: [Mention]) throws  -> Message
     
     /**
      * Send a message with a quote (reply to a previous message)
      */
-    func sendMessageWithQuote(channelId: String, text: String?, attachmentPaths: [String], linkPreviews: [LinkPreviewData], quote: Quote) throws  -> Message
+    func sendMessageWithQuote(channelId: String, text: String?, attachmentPaths: [String], linkPreviews: [LinkPreviewData], quote: Quote, mentions: [Mention]) throws  -> Message
     
     /**
      * Send an emoji reaction to a message
@@ -747,6 +754,20 @@ open func getChannels()throws  -> [Channel] {
 }
     
     /**
+     * Members of a group, for the @-mention picker. Names come from the local
+     * store; with `fetch_missing`, profiles of members we have no name for are
+     * downloaded as well.
+     */
+open func getGroupMembers(channelId: String, fetchMissing: Bool)throws  -> [GroupMember] {
+    return try  FfiConverterSequenceTypeGroupMember.lift(try rustCallWithError(FfiConverterTypeSignalError.lift) {
+    uniffi_presage_rn_fn_method_signalclient_get_group_members(self.uniffiClonePointer(),
+        FfiConverterString.lower(channelId),
+        FfiConverterBool.lower(fetchMissing),$0
+    )
+})
+}
+    
+    /**
      * Get messages for a specific channel
      */
 open func getMessages(channelId: String, limit: UInt32)throws  -> [Message] {
@@ -828,11 +849,12 @@ open func retryDownload(channelId: String, messageId: String, attachmentIndex: U
     /**
      * Send a text message to a channel
      */
-open func sendMessage(channelId: String, text: String)throws  -> Message {
+open func sendMessage(channelId: String, text: String, mentions: [Mention])throws  -> Message {
     return try  FfiConverterTypeMessage.lift(try rustCallWithError(FfiConverterTypeSignalError.lift) {
     uniffi_presage_rn_fn_method_signalclient_send_message(self.uniffiClonePointer(),
         FfiConverterString.lower(channelId),
-        FfiConverterString.lower(text),$0
+        FfiConverterString.lower(text),
+        FfiConverterSequenceTypeMention.lower(mentions),$0
     )
 })
 }
@@ -840,12 +862,13 @@ open func sendMessage(channelId: String, text: String)throws  -> Message {
     /**
      * Send a message with file attachments to a channel
      */
-open func sendMessageWithAttachments(channelId: String, text: String?, attachmentPaths: [String])throws  -> Message {
+open func sendMessageWithAttachments(channelId: String, text: String?, attachmentPaths: [String], mentions: [Mention])throws  -> Message {
     return try  FfiConverterTypeMessage.lift(try rustCallWithError(FfiConverterTypeSignalError.lift) {
     uniffi_presage_rn_fn_method_signalclient_send_message_with_attachments(self.uniffiClonePointer(),
         FfiConverterString.lower(channelId),
         FfiConverterOptionString.lower(text),
-        FfiConverterSequenceString.lower(attachmentPaths),$0
+        FfiConverterSequenceString.lower(attachmentPaths),
+        FfiConverterSequenceTypeMention.lower(mentions),$0
     )
 })
 }
@@ -853,13 +876,14 @@ open func sendMessageWithAttachments(channelId: String, text: String?, attachmen
     /**
      * Send a message with link previews (and optional attachments) to a channel
      */
-open func sendMessageWithPreviews(channelId: String, text: String?, attachmentPaths: [String], linkPreviews: [LinkPreviewData])throws  -> Message {
+open func sendMessageWithPreviews(channelId: String, text: String?, attachmentPaths: [String], linkPreviews: [LinkPreviewData], mentions: [Mention])throws  -> Message {
     return try  FfiConverterTypeMessage.lift(try rustCallWithError(FfiConverterTypeSignalError.lift) {
     uniffi_presage_rn_fn_method_signalclient_send_message_with_previews(self.uniffiClonePointer(),
         FfiConverterString.lower(channelId),
         FfiConverterOptionString.lower(text),
         FfiConverterSequenceString.lower(attachmentPaths),
-        FfiConverterSequenceTypeLinkPreviewData.lower(linkPreviews),$0
+        FfiConverterSequenceTypeLinkPreviewData.lower(linkPreviews),
+        FfiConverterSequenceTypeMention.lower(mentions),$0
     )
 })
 }
@@ -867,14 +891,15 @@ open func sendMessageWithPreviews(channelId: String, text: String?, attachmentPa
     /**
      * Send a message with a quote (reply to a previous message)
      */
-open func sendMessageWithQuote(channelId: String, text: String?, attachmentPaths: [String], linkPreviews: [LinkPreviewData], quote: Quote)throws  -> Message {
+open func sendMessageWithQuote(channelId: String, text: String?, attachmentPaths: [String], linkPreviews: [LinkPreviewData], quote: Quote, mentions: [Mention])throws  -> Message {
     return try  FfiConverterTypeMessage.lift(try rustCallWithError(FfiConverterTypeSignalError.lift) {
     uniffi_presage_rn_fn_method_signalclient_send_message_with_quote(self.uniffiClonePointer(),
         FfiConverterString.lower(channelId),
         FfiConverterOptionString.lower(text),
         FfiConverterSequenceString.lower(attachmentPaths),
         FfiConverterSequenceTypeLinkPreviewData.lower(linkPreviews),
-        FfiConverterTypeQuote.lower(quote),$0
+        FfiConverterTypeQuote.lower(quote),
+        FfiConverterSequenceTypeMention.lower(mentions),$0
     )
 })
 }
@@ -1450,6 +1475,123 @@ public func FfiConverterTypeChannel_lower(_ value: Channel) -> RustBuffer {
 
 
 /**
+ * Someone who can be mentioned in a group
+ */
+public struct GroupMember {
+    public var uuid: String
+    /**
+     * Contact or profile name, empty if neither is known
+     */
+    public var name: String
+    /**
+     * Phone number in E.164 format (if known)
+     */
+    public var phoneNumber: String?
+    /**
+     * File path to the avatar image on disk (if available)
+     */
+    public var avatarPath: String?
+    /**
+     * Whether this is the local user
+     */
+    public var isSelf: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(uuid: String, 
+        /**
+         * Contact or profile name, empty if neither is known
+         */name: String, 
+        /**
+         * Phone number in E.164 format (if known)
+         */phoneNumber: String?, 
+        /**
+         * File path to the avatar image on disk (if available)
+         */avatarPath: String?, 
+        /**
+         * Whether this is the local user
+         */isSelf: Bool) {
+        self.uuid = uuid
+        self.name = name
+        self.phoneNumber = phoneNumber
+        self.avatarPath = avatarPath
+        self.isSelf = isSelf
+    }
+}
+
+
+
+extension GroupMember: Equatable, Hashable {
+    public static func ==(lhs: GroupMember, rhs: GroupMember) -> Bool {
+        if lhs.uuid != rhs.uuid {
+            return false
+        }
+        if lhs.name != rhs.name {
+            return false
+        }
+        if lhs.phoneNumber != rhs.phoneNumber {
+            return false
+        }
+        if lhs.avatarPath != rhs.avatarPath {
+            return false
+        }
+        if lhs.isSelf != rhs.isSelf {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(uuid)
+        hasher.combine(name)
+        hasher.combine(phoneNumber)
+        hasher.combine(avatarPath)
+        hasher.combine(isSelf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGroupMember: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GroupMember {
+        return
+            try GroupMember(
+                uuid: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                phoneNumber: FfiConverterOptionString.read(from: &buf), 
+                avatarPath: FfiConverterOptionString.read(from: &buf), 
+                isSelf: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: GroupMember, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.uuid, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.phoneNumber, into: &buf)
+        FfiConverterOptionString.write(value.avatarPath, into: &buf)
+        FfiConverterBool.write(value.isSelf, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGroupMember_lift(_ buf: RustBuffer) throws -> GroupMember {
+    return try FfiConverterTypeGroupMember.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGroupMember_lower(_ value: GroupMember) -> RustBuffer {
+    return FfiConverterTypeGroupMember.lower(value)
+}
+
+
+/**
  * Link preview as received/stored (image is an Attachment with file_path)
  */
 public struct LinkPreview {
@@ -1700,11 +1842,11 @@ public func FfiConverterTypeLinkPreviewData_lower(_ value: LinkPreviewData) -> R
  */
 public struct Mention {
     /**
-     * Character offset in body where the mention starts
+     * Offset in body where "@Name" starts, in UTF-16 code units
      */
     public var start: UInt32
     /**
-     * Number of characters replaced (always 1 for \uFFFC placeholder)
+     * Length of "@Name" in UTF-16 code units
      */
     public var length: UInt32
     /**
@@ -1720,10 +1862,10 @@ public struct Mention {
     // declare one manually.
     public init(
         /**
-         * Character offset in body where the mention starts
+         * Offset in body where "@Name" starts, in UTF-16 code units
          */start: UInt32, 
         /**
-         * Number of characters replaced (always 1 for \uFFFC placeholder)
+         * Length of "@Name" in UTF-16 code units
          */length: UInt32, 
         /**
          * UUID of the mentioned user
@@ -2117,6 +2259,10 @@ public struct Quote {
      * Text snippet of the quoted message
      */
     public var text: String?
+    /**
+     * Mentions within the quoted text
+     */
+    public var mentions: [Mention]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2132,11 +2278,15 @@ public struct Quote {
          */authorName: String?, 
         /**
          * Text snippet of the quoted message
-         */text: String?) {
+         */text: String?, 
+        /**
+         * Mentions within the quoted text
+         */mentions: [Mention]) {
         self.id = id
         self.authorId = authorId
         self.authorName = authorName
         self.text = text
+        self.mentions = mentions
     }
 }
 
@@ -2156,6 +2306,9 @@ extension Quote: Equatable, Hashable {
         if lhs.text != rhs.text {
             return false
         }
+        if lhs.mentions != rhs.mentions {
+            return false
+        }
         return true
     }
 
@@ -2164,6 +2317,7 @@ extension Quote: Equatable, Hashable {
         hasher.combine(authorId)
         hasher.combine(authorName)
         hasher.combine(text)
+        hasher.combine(mentions)
     }
 }
 
@@ -2178,7 +2332,8 @@ public struct FfiConverterTypeQuote: FfiConverterRustBuffer {
                 id: FfiConverterUInt64.read(from: &buf), 
                 authorId: FfiConverterString.read(from: &buf), 
                 authorName: FfiConverterOptionString.read(from: &buf), 
-                text: FfiConverterOptionString.read(from: &buf)
+                text: FfiConverterOptionString.read(from: &buf), 
+                mentions: FfiConverterSequenceTypeMention.read(from: &buf)
         )
     }
 
@@ -2187,6 +2342,7 @@ public struct FfiConverterTypeQuote: FfiConverterRustBuffer {
         FfiConverterString.write(value.authorId, into: &buf)
         FfiConverterOptionString.write(value.authorName, into: &buf)
         FfiConverterOptionString.write(value.text, into: &buf)
+        FfiConverterSequenceTypeMention.write(value.mentions, into: &buf)
     }
 }
 
@@ -4089,6 +4245,31 @@ fileprivate struct FfiConverterSequenceTypeChannel: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeGroupMember: FfiConverterRustBuffer {
+    typealias SwiftType = [GroupMember]
+
+    public static func write(_ value: [GroupMember], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeGroupMember.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [GroupMember] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [GroupMember]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeGroupMember.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeLinkPreview: FfiConverterRustBuffer {
     typealias SwiftType = [LinkPreview]
 
@@ -4263,6 +4444,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_presage_rn_checksum_method_signalclient_get_channels() != 33227) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_presage_rn_checksum_method_signalclient_get_group_members() != 21275) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_presage_rn_checksum_method_signalclient_get_messages() != 17383) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4284,16 +4468,16 @@ private var initializationResult: InitializationResult = {
     if (uniffi_presage_rn_checksum_method_signalclient_retry_download() != 35225) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_presage_rn_checksum_method_signalclient_send_message() != 4543) {
+    if (uniffi_presage_rn_checksum_method_signalclient_send_message() != 38877) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_presage_rn_checksum_method_signalclient_send_message_with_attachments() != 27088) {
+    if (uniffi_presage_rn_checksum_method_signalclient_send_message_with_attachments() != 31566) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_presage_rn_checksum_method_signalclient_send_message_with_previews() != 33394) {
+    if (uniffi_presage_rn_checksum_method_signalclient_send_message_with_previews() != 10029) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_presage_rn_checksum_method_signalclient_send_message_with_quote() != 37684) {
+    if (uniffi_presage_rn_checksum_method_signalclient_send_message_with_quote() != 23508) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_presage_rn_checksum_method_signalclient_send_reaction() != 17691) {

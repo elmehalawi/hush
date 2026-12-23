@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {View, StyleSheet, PanResponder, NativeModules, NativeEventEmitter, Platform} from 'react-native';
-import {useSignalStore, resolveContactName} from '../store/signalStore';
+import {useSignalStore, resolveContactName, Mention} from '../store/signalStore';
+import {loadGroupMembers} from '../hooks/useSignalClient';
 import {ChannelList} from '../components/ChannelList';
 import {ChatView} from '../components/ChatView';
 import {ConnectionStatus} from '../components/ConnectionStatus';
@@ -33,7 +34,7 @@ interface LinkPreviewSendData {
 }
 
 interface MainScreenProps {
-  onSendMessage: (channelId: string, text: string, attachmentPaths?: string[], linkPreviews?: LinkPreviewSendData[], replyingTo?: ReplyingTo) => Promise<void>;
+  onSendMessage: (channelId: string, text: string, attachmentPaths?: string[], linkPreviews?: LinkPreviewSendData[], replyingTo?: ReplyingTo, mentions?: Mention[]) => Promise<void>;
   onSelectChannel: (channelId: string) => void;
   onReact?: (channelId: string, emoji: string, targetTimestamp: number, remove: boolean) => void;
   onRetryDownload?: (channelId: string, messageId: string, attachmentIndex: number) => void;
@@ -61,6 +62,12 @@ export function MainScreen({onSendMessage, onSelectChannel, onReact, onRetryDown
 
   const selectedChannel = channels.find(c => c.id === selectedChannelId) || null;
   const channelMessages = selectedChannelId ? messages[selectedChannelId] || [] : [];
+
+  // Know who can be mentioned by the time the user types "@"
+  const selectedGroupId = selectedChannel?.isGroup ? selectedChannel.id : null;
+  useEffect(() => {
+    if (selectedGroupId) loadGroupMembers(selectedGroupId);
+  }, [selectedGroupId]);
 
   const panResponder = useRef(
     PanResponder.create({
@@ -92,9 +99,9 @@ export function MainScreen({onSendMessage, onSelectChannel, onReact, onRetryDown
   );
 
   const handleSendMessage = useCallback(
-    (text: string, attachmentPaths?: string[], linkPreviews?: LinkPreviewSendData[], replyingTo?: ReplyingTo) => {
+    (text: string, attachmentPaths?: string[], linkPreviews?: LinkPreviewSendData[], replyingTo?: ReplyingTo, mentions?: Mention[]) => {
       if (selectedChannelId) {
-        return onSendMessage(selectedChannelId, text, attachmentPaths, linkPreviews, replyingTo);
+        return onSendMessage(selectedChannelId, text, attachmentPaths, linkPreviews, replyingTo, mentions);
       }
     },
     [selectedChannelId, onSendMessage],
@@ -110,6 +117,7 @@ export function MainScreen({onSendMessage, onSelectChannel, onReact, onRetryDown
         authorId: message.senderId,
         authorName,
         text: message.body,
+        mentions: message.mentions,
       });
     },
     [channels, messages, userId],
@@ -127,12 +135,13 @@ export function MainScreen({onSendMessage, onSelectChannel, onReact, onRetryDown
   // Listen for Reply from native context menu
   useEffect(() => {
     if (!presageEmitter) return;
-    const sub = presageEmitter.addListener('onReplyToMessage', (data: {id: number; authorId: string; authorName: string; text: string}) => {
+    const sub = presageEmitter.addListener('onReplyToMessage', (data: {id: number; authorId: string; authorName: string; text: string; mentions?: Mention[]}) => {
       inputRef.current?.setReplyingTo({
         id: data.id,
         authorId: data.authorId,
         authorName: data.authorName,
         text: data.text || undefined,
+        mentions: data.mentions,
       });
     });
     return () => sub.remove();

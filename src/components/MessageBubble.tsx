@@ -1,6 +1,6 @@
 import React, {useState, useCallback, useRef, useEffect} from 'react';
 import {View, Text, Image, StyleSheet, Dimensions, Pressable, Linking, NativeModules, useColorScheme, ActivityIndicator, Animated} from 'react-native';
-import {Message, Attachment, Mention, Reaction, useSignalStore, resolveContactName, LOCAL_ID_PREFIX} from '../store/signalStore';
+import {Message, Attachment, GroupMember, Mention, Reaction, useSignalStore, resolveContactName, LOCAL_ID_PREFIX} from '../store/signalStore';
 import {retrySend, discardSend} from '../hooks/useSignalClient';
 import {AudioAttachmentView} from './AudioAttachmentView';
 import {AlbumView, AlbumViewHandle} from './AlbumView';
@@ -11,6 +11,7 @@ import {LinkPreviewCard} from './LinkPreviewCard';
 import {AnimatedSwipeGestureView} from './NativeSwipeGestureView';
 import {isImageType, isVideoType, isAudioType} from '../utils/attachmentIcon';
 import {findSocialMediaUrl, socialMediaSource, useSocialMedia} from '../utils/socialMedia';
+import {MentionSegment, memberName, splitMentions} from '../utils/mentions';
 import {useColors} from '../theme/colors';
 
 const {PresageModule} = NativeModules;
@@ -77,44 +78,24 @@ const URL_REGEX = /(https?:\/\/[^\s<>"{}|\\^`\[\]]+)/g;
 
 const EMPTY_MESSAGES: Message[] = [];
 
-function LinkifiedText({text, isOutgoing, mentions, channelId}: {text: string; isOutgoing: boolean; mentions?: Mention[]; channelId?: string}) {
-  const c = useColors();
+const EMPTY_MEMBERS: GroupMember[] = [];
+
+/** Resolves mentions to the current name for each person. */
+function useMentionNames(channelId?: string): (m: Mention) => string {
   const channels = useSignalStore(s => s.channels);
   const userId = useSignalStore(s => s.userId);
   const channelMessages = useSignalStore(s => channelId ? s.messages[channelId] : undefined) || EMPTY_MESSAGES;
+  const members = useSignalStore(s => channelId ? s.groupMembers[channelId] : undefined) || EMPTY_MEMBERS;
+  return m => memberName(m.uuid, userId, channels, channelMessages, members, m.name);
+}
 
-  // Build a set of mention ranges, resolving names from current store data
-  const mentionRanges = (mentions || []).map(m => ({
-    start: m.start,
-    end: m.start + m.length,
-    name: resolveContactName(m.uuid, userId, channels, channelMessages) || m.name,
-  }));
+function LinkifiedText({text, isOutgoing, mentions, channelId}: {text: string; isOutgoing: boolean; mentions?: Mention[]; channelId?: string}) {
+  const c = useColors();
+  const isDark = useColorScheme() === 'dark';
+  const nameOf = useMentionNames(channelId);
 
-  // Split text into segments: plain text, URLs, and mentions
-  type Segment = {type: 'text'; value: string} | {type: 'url'; value: string} | {type: 'mention'; value: string};
-  const segments: Segment[] = [];
-  let cursor = 0;
-
-  // First, identify mention positions — use resolved name instead of body text
-  const mentionPositions: {start: number; end: number; text: string}[] = [];
-  for (const m of mentionRanges) {
-    if (m.start >= 0 && m.end <= text.length) {
-      mentionPositions.push({start: m.start, end: m.end, text: `@${m.name}`});
-    }
-  }
-  mentionPositions.sort((a, b) => a.start - b.start);
-
-  // Build segments splitting by mentions first, then URLs within text segments
-  for (const mp of mentionPositions) {
-    if (mp.start > cursor) {
-      segments.push({type: 'text', value: text.slice(cursor, mp.start)});
-    }
-    segments.push({type: 'mention', value: mp.text});
-    cursor = mp.end;
-  }
-  if (cursor < text.length) {
-    segments.push({type: 'text', value: text.slice(cursor)});
-  }
+  type Segment = MentionSegment | {type: 'url'; value: string};
+  const segments = splitMentions(text, mentions || [], nameOf);
 
   // Now split text segments by URLs
   const finalSegments: Segment[] = [];
@@ -158,7 +139,7 @@ function LinkifiedText({text, isOutgoing, mentions, channelId}: {text: string; i
         }
         if (seg.type === 'mention') {
           return (
-            <Text key={i} style={[styles.mentionText, isOutgoing && styles.mentionTextOutgoing]}>
+            <Text key={i} style={[styles.mentionText, isDark && styles.mentionTextDark, isOutgoing && styles.mentionTextOutgoing]}>
               {seg.value}
             </Text>
           );
@@ -351,6 +332,7 @@ function QuoteBanner({quote, isOutgoing, channelId}: {quote: Message['quote']; i
   const channels = useSignalStore(s => s.channels);
   const userId = useSignalStore(s => s.userId);
   const channelMessages = useSignalStore(s => channelId ? s.messages[channelId] : undefined) || EMPTY_MESSAGES;
+  const nameOf = useMentionNames(channelId);
   if (!quote) return null;
 
   const authorDisplayName = resolveContactName(quote.authorId, userId, channels, channelMessages)
@@ -373,7 +355,7 @@ function QuoteBanner({quote, isOutgoing, channelId}: {quote: Message['quote']; i
         </Text>
         {quote.text ? (
           <Text style={[quoteBannerStyles.text, {color: textColor}]} numberOfLines={2}>
-            {quote.text}
+            {splitMentions(quote.text, quote.mentions || [], nameOf).map(s => s.value).join('')}
           </Text>
         ) : null}
       </View>
@@ -634,6 +616,7 @@ export function MessageBubble({message, isGroup, isFirstInGroup = true, isLastIn
       const fileAttachment = target?.filePath ? target : firstFileAttachment;
       PresageModule?.showMessageContextMenu(
         message.body || '',
+        message.mentions,
         message.timestamp,
         message.senderId,
         authorName,
@@ -643,7 +626,7 @@ export function MessageBubble({message, isGroup, isFirstInGroup = true, isLastIn
         fileAttachment?.fileName || '',
       );
     }
-  }, [isUnsent, message.body, message.timestamp, message.senderId, message.senderName, message.isOutgoing, message.channelId, myReaction?.emoji, firstFileAttachment?.filePath, firstFileAttachment?.fileName]);
+  }, [isUnsent, message.body, message.mentions, message.timestamp, message.senderId, message.senderName, message.isOutgoing, message.channelId, myReaction?.emoji, firstFileAttachment?.filePath, firstFileAttachment?.fileName]);
 
   const audioContent = hasAudio ? (
     <View>
@@ -1019,10 +1002,16 @@ const styles = StyleSheet.create({
   },
   mentionText: {
     fontWeight: '600',
-    color: '#2196f3',
+    color: '#0A6CD6',
+    backgroundColor: 'rgba(10, 108, 214, 0.12)',
+  },
+  mentionTextDark: {
+    color: '#7CB8F0',
+    backgroundColor: 'rgba(124, 184, 240, 0.18)',
   },
   mentionTextOutgoing: {
-    color: 'rgba(255, 255, 255, 0.9)',
+    color: '#FFFFFF',
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
   },
   reactionsContainer: {
     flexDirection: 'row',

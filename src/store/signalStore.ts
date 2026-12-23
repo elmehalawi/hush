@@ -38,6 +38,15 @@ export interface Mention {
   name: string;
 }
 
+/** Someone in a group, as offered by the @-mention picker */
+export interface GroupMember {
+  uuid: string;
+  name: string;
+  phoneNumber?: string;
+  avatarPath?: string;
+  isSelf: boolean;
+}
+
 export interface LinkPreview {
   url: string;
   title?: string;
@@ -51,6 +60,7 @@ export interface Quote {
   authorId: string;
   authorName?: string;
   text?: string;
+  mentions?: Mention[];
 }
 
 export interface Message {
@@ -116,6 +126,7 @@ interface SignalStore {
   channels: Channel[];
   selectedChannelId: string | null;
   messages: Record<string, Message[]>; // channelId -> messages
+  groupMembers: Record<string, GroupMember[]>;
   userId: string | null;
   typingUsers: Record<string, {senderId: string; timestamp: number}[]>; // channelId -> active typers
   activeCall: ActiveCall | null;
@@ -141,6 +152,7 @@ interface SignalStore {
   setConnectionState: (state: ConnectionState) => void;
   addReaction: (event: ReactionEvent) => void;
   setMessages: (channelId: string, messages: Message[]) => void;
+  setGroupMembers: (channelId: string, members: GroupMember[]) => void;
   updateChannel: (channel: Channel) => void;
   markChannelAsRead: (channelId: string) => void;
   setChannelUnreadCount: (channelId: string, count: number) => void;
@@ -171,6 +183,7 @@ export const useSignalStore = create<SignalStore>((set, get) => ({
   channels: [],
   selectedChannelId: null,
   messages: {},
+  groupMembers: {},
   userId: null,
   typingUsers: {},
   activeCall: null,
@@ -368,6 +381,9 @@ export const useSignalStore = create<SignalStore>((set, get) => ({
   },
 
   setConnectionState: (state: ConnectionState) => set({connectionState: state}),
+
+  setGroupMembers: (channelId: string, members: GroupMember[]) =>
+    set(state => ({groupMembers: {...state.groupMembers, [channelId]: members}})),
 
   setMessages: (channelId: string, newMessages: Message[]) => {
     const {messages} = get();
@@ -614,6 +630,7 @@ export const useSignalStore = create<SignalStore>((set, get) => ({
       channels: [],
       selectedChannelId: null,
       messages: {},
+      groupMembers: {},
       userId: null,
       typingUsers: {},
       activeCall: null,

@@ -5,6 +5,7 @@ import React, {
   forwardRef,
   useEffect,
   useCallback,
+  useMemo,
 } from 'react';
 import {
   View,
@@ -20,6 +21,8 @@ import {
 import {GlassView} from './GlassView';
 import {GlassButton} from './GlassButton';
 import {LinkPreviewCard} from './LinkPreviewCard';
+import {GroupMember, Mention, Message, useSignalStore} from '../store/signalStore';
+import {memberName, mentionMatches, shiftMentions, trimWithMentions} from '../utils/mentions';
 import {AttachmentThumbnail} from './AttachmentThumbnail';
 import {
   findFirstUrl,
@@ -27,10 +30,15 @@ import {
   LinkPreviewResult,
 } from '../utils/linkPreview';
 
-const {PresageModule, CommandPaletteModule} = NativeModules;
+const {PresageModule, CommandPaletteModule, MentionModule} = NativeModules;
 const commandEmitter = CommandPaletteModule
   ? new NativeEventEmitter(CommandPaletteModule)
   : null;
+
+const mentionEmitter = MentionModule ? new NativeEventEmitter(MentionModule) : null;
+
+const NO_MEMBERS: GroupMember[] = [];
+const NO_MESSAGES: Message[] = [];
 
 interface PendingAttachment {
   path: string;
@@ -52,10 +60,11 @@ export interface ReplyingTo {
   authorId: string;
   authorName: string;
   text?: string;
+  mentions?: Mention[];
 }
 
 interface MessageInputProps {
-  onSend: (text: string, attachmentPaths?: string[], linkPreviews?: LinkPreviewSendData[], replyingTo?: ReplyingTo) => Promise<void> | void;
+  onSend: (text: string, attachmentPaths?: string[], linkPreviews?: LinkPreviewSendData[], replyingTo?: ReplyingTo, mentions?: Mention[]) => Promise<void> | void;
   disabled?: boolean;
   channelId?: string;
 }
@@ -100,6 +109,68 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
     const inputRef = useRef<TextInput>(null);
     const sendingRef = useRef(false);
 
+    // Mentions in the draft. Native inserts "@Name" into the text and says who
+    // it is; from then on they're followed through edits here.
+    const [mentions, setMentions] = useState<Mention[]>([]);
+    const mentionsRef = useRef<Mention[]>([]);
+    const textRef = useRef('');
+    const arrivingMentionRef = useRef<Mention | null>(null);
+
+    const changeText = useCallback((next: string) => {
+      let updated = shiftMentions(mentionsRef.current, textRef.current, next);
+      const arriving = arrivingMentionRef.current;
+      if (arriving && mentionMatches(next, arriving)) {
+        updated = [...updated, arriving];
+        arrivingMentionRef.current = null;
+      }
+      textRef.current = next;
+      mentionsRef.current = updated;
+      setMentions(updated);
+      setText(next);
+    }, []);
+
+    useEffect(() => {
+      const sub = mentionEmitter?.addListener('onMentionSelected', (mention: Mention) => {
+        // The text it goes with can arrive before or after this
+        arrivingMentionRef.current = mention;
+        changeText(textRef.current);
+      });
+      return () => sub?.remove();
+    }, [changeText]);
+
+    // Offer the group's other members, by the names the user knows them by.
+    // As in Signal, there's no one to mention outside a group.
+    const channels = useSignalStore(s => s.channels);
+    const userId = useSignalStore(s => s.userId);
+    const members = useSignalStore(s => channelId ? s.groupMembers[channelId] : undefined) || NO_MEMBERS;
+    const channelMessages = useSignalStore(s => channelId ? s.messages[channelId] : undefined) || NO_MESSAGES;
+    const candidatesJson = useMemo(() => JSON.stringify(
+      members
+        .filter(m => !m.isSelf)
+        .map(m => ({
+          uuid: m.uuid,
+          name: memberName(m.uuid, userId, channels, channelMessages, members),
+          avatarPath: m.avatarPath ?? channels.find(c => c.id === m.uuid)?.avatarPath,
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    ), [members, channels, userId, channelMessages]);
+    useEffect(() => {
+      MentionModule?.setCandidates(JSON.parse(candidatesJson));
+    }, [candidatesJson]);
+
+    // The draft stays put when switching chats, so only people in this one count
+    const activeMentions = useMemo(
+      () => mentions.filter(m => members.some(member => member.uuid === m.uuid)),
+      [mentions, members],
+    );
+    const hadMentionsRef = useRef(false);
+    useEffect(() => {
+      if (activeMentions.length > 0 || hadMentionsRef.current) {
+        MentionModule?.setMentions(text, activeMentions);
+      }
+      hadMentionsRef.current = activeMentions.length > 0;
+    }, [text, activeMentions]);
+
     useEffect(() => {
       setReplyingTo(null);
     }, [channelId]);
@@ -109,7 +180,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
         inputRef.current?.focus();
       },
       insertText: (letter: string) => {
-        setText(prev => prev + letter);
+        changeText(textRef.current + letter);
         sendingRef.current = false;
         inputRef.current?.focus();
       },
@@ -163,7 +234,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
 
     const handleSend = () => {
       if (sendingRef.current) return;
-      const trimmed = text.trim();
+      const {text: trimmed, mentions: sentMentions} = trimWithMentions(text, activeMentions);
       const hasAttachments = attachments.length > 0;
 
       if (trimmed.length > 0 || hasAttachments) {
@@ -195,9 +266,9 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
 
         // The message shows up in the chat straight away and tracks its own
         // delivery; a failed send stays there with a retry.
-        onSend(trimmed, paths, linkPreviews, replyingTo || undefined);
+        onSend(trimmed, paths, linkPreviews, replyingTo || undefined, sentMentions);
       }
-      setText('');
+      changeText('');
       setAttachments([]);
       setReplyingTo(null);
       setStagedPreview(null);
@@ -209,7 +280,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
 
     const handleTextChange = (newText: string) => {
       sendingRef.current = false;
-      setText(newText);
+      changeText(newText);
 
       // Debounced URL detection for link preview
       if (previewDebounceRef.current) {

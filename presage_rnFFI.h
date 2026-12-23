@@ -451,6 +451,11 @@ RustBuffer uniffi_presage_rn_fn_method_signalclient_get_all_sessions(void*_Nonnu
 RustBuffer uniffi_presage_rn_fn_method_signalclient_get_channels(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PRESAGE_RN_FN_METHOD_SIGNALCLIENT_GET_GROUP_MEMBERS
+#define UNIFFI_FFIDEF_UNIFFI_PRESAGE_RN_FN_METHOD_SIGNALCLIENT_GET_GROUP_MEMBERS
+RustBuffer uniffi_presage_rn_fn_method_signalclient_get_group_members(void*_Nonnull ptr, RustBuffer channel_id, int8_t fetch_missing, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PRESAGE_RN_FN_METHOD_SIGNALCLIENT_GET_MESSAGES
 #define UNIFFI_FFIDEF_UNIFFI_PRESAGE_RN_FN_METHOD_SIGNALCLIENT_GET_MESSAGES
 RustBuffer uniffi_presage_rn_fn_method_signalclient_get_messages(void*_Nonnull ptr, RustBuffer channel_id, uint32_t limit, RustCallStatus *_Nonnull out_status
@@ -488,22 +493,22 @@ void uniffi_presage_rn_fn_method_signalclient_retry_download(void*_Nonnull ptr, 
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PRESAGE_RN_FN_METHOD_SIGNALCLIENT_SEND_MESSAGE
 #define UNIFFI_FFIDEF_UNIFFI_PRESAGE_RN_FN_METHOD_SIGNALCLIENT_SEND_MESSAGE
-RustBuffer uniffi_presage_rn_fn_method_signalclient_send_message(void*_Nonnull ptr, RustBuffer channel_id, RustBuffer text, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_presage_rn_fn_method_signalclient_send_message(void*_Nonnull ptr, RustBuffer channel_id, RustBuffer text, RustBuffer mentions, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PRESAGE_RN_FN_METHOD_SIGNALCLIENT_SEND_MESSAGE_WITH_ATTACHMENTS
 #define UNIFFI_FFIDEF_UNIFFI_PRESAGE_RN_FN_METHOD_SIGNALCLIENT_SEND_MESSAGE_WITH_ATTACHMENTS
-RustBuffer uniffi_presage_rn_fn_method_signalclient_send_message_with_attachments(void*_Nonnull ptr, RustBuffer channel_id, RustBuffer text, RustBuffer attachment_paths, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_presage_rn_fn_method_signalclient_send_message_with_attachments(void*_Nonnull ptr, RustBuffer channel_id, RustBuffer text, RustBuffer attachment_paths, RustBuffer mentions, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PRESAGE_RN_FN_METHOD_SIGNALCLIENT_SEND_MESSAGE_WITH_PREVIEWS
 #define UNIFFI_FFIDEF_UNIFFI_PRESAGE_RN_FN_METHOD_SIGNALCLIENT_SEND_MESSAGE_WITH_PREVIEWS
-RustBuffer uniffi_presage_rn_fn_method_signalclient_send_message_with_previews(void*_Nonnull ptr, RustBuffer channel_id, RustBuffer text, RustBuffer attachment_paths, RustBuffer link_previews, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_presage_rn_fn_method_signalclient_send_message_with_previews(void*_Nonnull ptr, RustBuffer channel_id, RustBuffer text, RustBuffer attachment_paths, RustBuffer link_previews, RustBuffer mentions, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PRESAGE_RN_FN_METHOD_SIGNALCLIENT_SEND_MESSAGE_WITH_QUOTE
 #define UNIFFI_FFIDEF_UNIFFI_PRESAGE_RN_FN_METHOD_SIGNALCLIENT_SEND_MESSAGE_WITH_QUOTE
-RustBuffer uniffi_presage_rn_fn_method_signalclient_send_message_with_quote(void*_Nonnull ptr, RustBuffer channel_id, RustBuffer text, RustBuffer attachment_paths, RustBuffer link_previews, RustBuffer quote, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_presage_rn_fn_method_signalclient_send_message_with_quote(void*_Nonnull ptr, RustBuffer channel_id, RustBuffer text, RustBuffer attachment_paths, RustBuffer link_previews, RustBuffer quote, RustBuffer mentions, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PRESAGE_RN_FN_METHOD_SIGNALCLIENT_SEND_REACTION
@@ -872,6 +877,12 @@ uint16_t uniffi_presage_rn_checksum_method_signalclient_get_all_sessions(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PRESAGE_RN_CHECKSUM_METHOD_SIGNALCLIENT_GET_CHANNELS
 #define UNIFFI_FFIDEF_UNIFFI_PRESAGE_RN_CHECKSUM_METHOD_SIGNALCLIENT_GET_CHANNELS
 uint16_t uniffi_presage_rn_checksum_method_signalclient_get_channels(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PRESAGE_RN_CHECKSUM_METHOD_SIGNALCLIENT_GET_GROUP_MEMBERS
+#define UNIFFI_FFIDEF_UNIFFI_PRESAGE_RN_CHECKSUM_METHOD_SIGNALCLIENT_GET_GROUP_MEMBERS
+uint16_t uniffi_presage_rn_checksum_method_signalclient_get_group_members(void
     
 );
 #endif

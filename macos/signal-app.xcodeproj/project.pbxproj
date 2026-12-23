@@ -25,7 +25,9 @@
 		CF281B0187CE890B79CD7141 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 4E9B0F71EAE6838AB6756B60 /* PrivacyInfo.xcprivacy */; };
 		CMDP001A00000000000001 /* CommandPalettePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CMDP001F00000000000001 /* CommandPalettePanel.swift */; };
 		CMDP001A00000000000002 /* CommandPaletteModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = CMDP001F00000000000002 /* CommandPaletteModule.swift */; };
+		MNTN001A00000000000001 /* MentionModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = MNTN001F00000000000001 /* MentionModule.swift */; };
 		CMDP001A00000000000003 /* CommandPaletteModule.m in Sources */ = {isa = PBXBuildFile; fileRef = CMDP001F00000000000003 /* CommandPaletteModule.m */; };
+		MNTN001A00000000000002 /* MentionModule.m in Sources */ = {isa = PBXBuildFile; fileRef = MNTN001F00000000000002 /* MentionModule.m */; };
 		SVDL001A00000000000001 /* SocialMediaDownloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = SVDL001F00000000000001 /* SocialMediaDownloader.swift */; };
 		F3C9B14F6A74289C100C59FD /* libpresage_rn.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 136E792A8A613D523E99B308 /* libpresage_rn.a */; };
 		GLASS001A00000000000001 /* GlassEffectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = GLASS001F00000000000001 /* GlassEffectView.swift */; };
@@ -68,7 +70,9 @@
 		CCRN001F00000000000001 /* ContinuousCorners.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = ContinuousCorners.m; sourceTree = "<group>"; };
 		CMDP001F00000000000001 /* CommandPalettePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandPalettePanel.swift; sourceTree = "<group>"; };
 		CMDP001F00000000000002 /* CommandPaletteModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandPaletteModule.swift; sourceTree = "<group>"; };
+		MNTN001F00000000000001 /* MentionModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MentionModule.swift; sourceTree = "<group>"; };
 		CMDP001F00000000000003 /* CommandPaletteModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CommandPaletteModule.m; sourceTree = "<group>"; };
+		MNTN001F00000000000002 /* MentionModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MentionModule.m; sourceTree = "<group>"; };
 		SVDL001F00000000000001 /* SocialMediaDownloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialMediaDownloader.swift; sourceTree = "<group>"; };
 		D07DEBCB56BA0C05D6686F13 /* Pods-signal-app-macOS.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-signal-app-macOS.debug.xcconfig"; path = "Target Support Files/Pods-signal-app-macOS/Pods-signal-app-macOS.debug.xcconfig"; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
@@ -154,7 +158,9 @@
 				BLUR001F00000000000002 /* GradientBlurViewManager.m */,
 				CMDP001F00000000000001 /* CommandPalettePanel.swift */,
 				CMDP001F00000000000002 /* CommandPaletteModule.swift */,
+				MNTN001F00000000000001 /* MentionModule.swift */,
 				CMDP001F00000000000003 /* CommandPaletteModule.m */,
+				MNTN001F00000000000002 /* MentionModule.m */,
 				SVDL001F00000000000001 /* SocialMediaDownloader.swift */,
 				ICON001F00000000000001 /* HushIcon.icon */,
 				00B25359C6CDFF7277A3B1A5 /* DropTargetView.swift */,
@@ -447,7 +453,9 @@
 				BLUR001A00000000000002 /* GradientBlurViewManager.m in Sources */,
 				CMDP001A00000000000001 /* CommandPalettePanel.swift in Sources */,
 				CMDP001A00000000000002 /* CommandPaletteModule.swift in Sources */,
+				MNTN001A00000000000001 /* MentionModule.swift in Sources */,
 				CMDP001A00000000000003 /* CommandPaletteModule.m in Sources */,
+				MNTN001A00000000000002 /* MentionModule.m in Sources */,
 				SVDL001A00000000000001 /* SocialMediaDownloader.swift in Sources */,
 				16F990AFD2C1A061E32B018C /* DropTargetView.swift in Sources */,
 				65AE6D990FA263357B370F2A /* DropTargetViewManager.m in Sources */,

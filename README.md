@@ -33,3 +33,4 @@ Hush is a basic Signal client for macOS. Main goals:
 | Shortcut | What it does |
 |---|---|
 | **Enter** | Send the message |
+| **@** | Mention someone in a group: keep typing to filter, **↑/↓** to move, **Enter** or **Tab** to pick, **Escape** to close |

@@ -69,14 +69,28 @@ pub struct Reaction {
 /// A mention of a user within a message body
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Mention {
-    /// Character offset in body where the mention starts
+    /// Offset in body where "@Name" starts, in UTF-16 code units
     pub start: u32,
-    /// Number of characters replaced (always 1 for \uFFFC placeholder)
+    /// Length of "@Name" in UTF-16 code units
     pub length: u32,
     /// UUID of the mentioned user
     pub uuid: String,
     /// Resolved display name of the mentioned user
     pub name: String,
+}
+
+/// Someone who can be mentioned in a group
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct GroupMember {
+    pub uuid: String,
+    /// Contact or profile name, empty if neither is known
+    pub name: String,
+    /// Phone number in E.164 format (if known)
+    pub phone_number: Option<String>,
+    /// File path to the avatar image on disk (if available)
+    pub avatar_path: Option<String>,
+    /// Whether this is the local user
+    pub is_self: bool,
 }
 
 /// Link preview as received/stored (image is an Attachment with file_path)
@@ -120,6 +134,8 @@ pub struct Quote {
     pub author_name: Option<String>,
     /// Text snippet of the quoted message
     pub text: Option<String>,
+    /// Mentions within the quoted text
+    pub mentions: Vec<Mention>,
 }
 
 /// Represents a single message

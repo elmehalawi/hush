@@ -27,8 +27,14 @@ RCT_EXTERN_METHOD(getMessages:(NSString *)channelId
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 
+RCT_EXTERN_METHOD(getGroupMembers:(NSString *)channelId
+                  fetchMissing:(BOOL)fetchMissing
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+
 RCT_EXTERN_METHOD(sendMessage:(NSString *)channelId
                   text:(NSString *)text
+                  mentions:(NSArray *)mentions
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 
@@ -85,6 +91,7 @@ RCT_EXTERN_METHOD(showExpireTimerMenu:(NSString *)channelId
                   expireTimer:(double)expireTimer)
 
 RCT_EXTERN_METHOD(showMessageContextMenu:(NSString *)messageBody
+                  mentions:(NSArray *)mentions
                   messageTimestamp:(double)messageTimestamp
                   messageSenderId:(NSString *)messageSenderId
                   messageSenderName:(NSString *)messageSenderName
@@ -99,6 +106,7 @@ RCT_EXTERN_METHOD(showFileContextMenu:(NSString *)filePath
 RCT_EXTERN_METHOD(sendMessageWithAttachments:(NSString *)channelId
                   text:(NSString *)text
                   attachmentPaths:(NSArray *)attachmentPaths
+                  mentions:(NSArray *)mentions
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 
@@ -167,6 +175,7 @@ RCT_EXTERN_METHOD(sendMessageWithPreviews:(NSString *)channelId
                   text:(NSString *)text
                   attachmentPaths:(NSArray *)attachmentPaths
                   linkPreviews:(NSArray *)linkPreviews
+                  mentions:(NSArray *)mentions
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 
@@ -175,6 +184,7 @@ RCT_EXTERN_METHOD(sendMessageWithQuote:(NSString *)channelId
                   attachmentPaths:(NSArray *)attachmentPaths
                   linkPreviews:(NSArray *)linkPreviews
                   quote:(NSDictionary *)quote
+                  mentions:(NSArray *)mentions
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 

@@ -40,6 +40,12 @@ class CommandPaletteModule: RCTEventEmitter {
                 return event
             }
 
+            // The @-mention picker gets first refusal, so that Return picks a
+            // person instead of sending
+            if MentionController.shared.handleKey(event) {
+                return nil
+            }
+
             let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             let char = event.charactersIgnoringModifiers
 

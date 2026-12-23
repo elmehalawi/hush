@@ -70,6 +70,7 @@ interface NativeQuote {
   authorId: string;
   authorName: string | null;
   text: string | null;
+  mentions: NativeMention[] | null;
 }
 
 interface NativeMessage {
@@ -147,6 +148,7 @@ function convertQuote(native: NativeQuote): Quote {
     authorId: native.authorId,
     authorName: native.authorName || undefined,
     text: native.text || undefined,
+    mentions: native.mentions || [],
   };
 }
 
@@ -185,6 +187,7 @@ export interface LinkPreviewData {
 interface OutgoingMessage {
   channelId: string;
   text: string;
+  mentions: Mention[];
   attachmentPaths?: string[];
   linkPreviews?: LinkPreviewData[];
   quote?: Quote;
@@ -224,7 +227,7 @@ function placeholderFor(localId: string, out: OutgoingMessage): Message {
       fileName: path.split('/').pop(),
     })),
     reactions: [],
-    mentions: [],
+    mentions: out.mentions,
     readBy: [],
     linkPreviews: (out.linkPreviews || []).map(p => ({
       url: p.url,
@@ -239,7 +242,7 @@ function placeholderFor(localId: string, out: OutgoingMessage): Message {
 }
 
 async function sendToNative(out: OutgoingMessage): Promise<NativeMessage> {
-  const {channelId, text, attachmentPaths, linkPreviews, quote} = out;
+  const {channelId, text, mentions, attachmentPaths, linkPreviews, quote} = out;
   if (quote) {
     // Use the quote-aware send path
     return PresageModule.sendMessageWithQuote(
@@ -247,17 +250,18 @@ async function sendToNative(out: OutgoingMessage): Promise<NativeMessage> {
       text || null,
       attachmentPaths || [],
       linkPreviews || [],
-      {id: quote.id, authorId: quote.authorId, authorName: quote.authorName || null, text: quote.text || null},
+      {id: quote.id, authorId: quote.authorId, authorName: quote.authorName || null, text: quote.text || null, mentions: quote.mentions || []},
+      mentions,
     );
   }
   if (linkPreviews && linkPreviews.length > 0) {
     // Use the previews-aware send path
-    return PresageModule.sendMessageWithPreviews(channelId, text || null, attachmentPaths || [], linkPreviews);
+    return PresageModule.sendMessageWithPreviews(channelId, text || null, attachmentPaths || [], linkPreviews, mentions);
   }
   if (attachmentPaths && attachmentPaths.length > 0) {
-    return PresageModule.sendMessageWithAttachments(channelId, text || null, attachmentPaths);
+    return PresageModule.sendMessageWithAttachments(channelId, text || null, attachmentPaths, mentions);
   }
-  return PresageModule.sendMessage(channelId, text);
+  return PresageModule.sendMessage(channelId, text, mentions);
 }
 
 // Show the message immediately, greyed out, then swap in the server's version
@@ -291,6 +295,39 @@ export function retrySend(channelId: string, localId: string) {
 export function discardSend(channelId: string, localId: string) {
   outbox.delete(localId);
   useSignalStore.getState().removeMessages(channelId, [localId]);
+}
+
+interface NativeGroupMember {
+  uuid: string;
+  name: string;
+  phoneNumber: string | null;
+  avatarPath: string | null;
+  isSelf: boolean;
+}
+
+/**
+ * Load who's in a group, for mentions. What's stored locally comes first;
+ * names we've never seen are then fetched from Signal.
+ */
+export async function loadGroupMembers(channelId: string): Promise<void> {
+  if (!PresageModule) return;
+  const load = async (fetchMissing: boolean) => {
+    const members: NativeGroupMember[] = await PresageModule.getGroupMembers(channelId, fetchMissing);
+    useSignalStore.getState().setGroupMembers(channelId, members.map(m => ({
+      uuid: m.uuid,
+      name: m.name,
+      phoneNumber: m.phoneNumber || undefined,
+      avatarPath: m.avatarPath || undefined,
+      isSelf: m.isSelf,
+    })));
+    return members;
+  };
+  try {
+    const members = await load(false);
+    if (members.some(m => !m.name)) await load(true);
+  } catch (error) {
+    console.error('Failed to load group members:', error);
+  }
 }
 
 // Hook for using the Signal client
@@ -451,11 +488,11 @@ export function useSignalClient() {
   // Send message (with optional attachments, link previews, and quote). Resolves
   // as soon as the message is on screen; delivery is tracked on the message.
   const sendMessage = useCallback(
-    async (channelId: string, text: string, attachmentPaths?: string[], linkPreviews?: LinkPreviewData[], quote?: Quote) => {
+    async (channelId: string, text: string, attachmentPaths?: string[], linkPreviews?: LinkPreviewData[], quote?: Quote, mentions: Mention[] = []) => {
       if (!PresageModule || !isInitialized.current) return;
 
       const localId = `${LOCAL_ID_PREFIX}${Date.now()}-${localSeq++}`;
-      const out = {channelId, text, attachmentPaths, linkPreviews, quote};
+      const out = {channelId, text, mentions, attachmentPaths, linkPreviews, quote};
       outbox.set(localId, out);
       addMessage(placeholderFor(localId, out));
       deliver(localId);
