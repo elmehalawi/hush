@@ -3,12 +3,27 @@
     <channel>
         <title>Hush</title>
         <item>
+            <title>1.10.25</title>
+            <pubDate>Wed, 23 Dec 2026 12:45:04 -0600</pubDate>
+            <sparkle:version>74</sparkle:version>
+            <sparkle:shortVersionString>1.10.25</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.25/Hush-1.10.25.dmg" length="68758540" type="application/octet-stream" sparkle:edSignature="DIbdk3/71i/jnKuh0wincM9IownAnhs8DegiXwHJGaEC4R2aiaWOAE2pJcVHt0VeDH1rBUhfKEyiVE378F9jAA=="/>
+            <sparkle:deltas>
+                <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.25/Hush74-73.delta" sparkle:deltaFrom="73" length="3588526" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="434544" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="hTGYcTVtR6PleV8Z9HJ2ykarHxfzbUl0ApoWUCQVoln8uzlfLWM6bUIXmcFKjbqJ9tq9gcHhRqYpo2bZQIfjBA=="/>
+                <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.25/Hush74-72.delta" sparkle:deltaFrom="72" length="3560086" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="434544" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="HYDSJy8xu/8Q21AIjnBlIHxvIhv35cabGNquIHJHzfnlAPPv/SYDn7wOST+8IncAAPR8qibitwjaTobdkSIABw=="/>
+                <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.25/Hush74-71.delta" sparkle:deltaFrom="71" length="3645662" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="434544" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="yMSiV/0Na+c262kuovT1mDVCbtnWa1SCTI6muiCtd8H44N37CdF3isv5H2Jox/HiBcIq6zMypAwLB9if74zgAg=="/>
+                <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.25/Hush74-70.delta" sparkle:deltaFrom="70" length="3602910" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="434544" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="EmfPhHPol0o+fSCzq7Boj4ZeW3FTnNtN87D1Hv3ZWqENwQKbQaulS9u6kdyTIi7plUtHltZY14KYta20rAQGCQ=="/>
+                <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.25/Hush74-69.delta" sparkle:deltaFrom="69" length="3602778" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="434544" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="PY3RPZGRvq90wVnmtBGqoxWI5ML7vw+d+NaM5I6HI0Jucs2vT+JYYdmFP9gRCEvSchjDX0BIvhlu/HM3H58xCg=="/>
+            </sparkle:deltas>
+        </item>
+        <item>
             <title>1.10.24</title>
             <pubDate>Wed, 18 Nov 2026 14:22:33 -0600</pubDate>
             <sparkle:version>73</sparkle:version>
             <sparkle:shortVersionString>1.10.24</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.24/Hush-1.10.24.dmg" length="68733479" type="application/octet-stream" sparkle:edSignature="eadwodPapRiwd8uJuyyGz5e53iwS+zyQOyOTuXIBdBmtWKgV6+PDNgDN4rF8sLi+LWIRR5ZU5O0NyVDYlwUuDg=="/>
+            <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.25/Hush-1.10.24.dmg" length="68733479" type="application/octet-stream" sparkle:edSignature="eadwodPapRiwd8uJuyyGz5e53iwS+zyQOyOTuXIBdBmtWKgV6+PDNgDN4rF8sLi+LWIRR5ZU5O0NyVDYlwUuDg=="/>
             <sparkle:deltas>
                 <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.24/Hush73-72.delta" sparkle:deltaFrom="72" length="1168138" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="434544" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="TZr9IjYpEw7oVQMJfzK6YXtv9Y7tjuKlW2SwKLIl0NxgmiL8fDXQXaA8QbtJbvv6hR9WXeU9y+WyMxfSPtuVAg=="/>
                 <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.24/Hush73-71.delta" sparkle:deltaFrom="71" length="2515710" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="434544" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="1Gm6cxDLNagQgQzphSKnZ4imZz2H6MJXqxCC47GYKYYo13P9b0SdsDE4zq9NyjeX1x2oIY8sZ19V80nsf3mxAQ=="/>
@@ -23,28 +38,13 @@
             <sparkle:version>72</sparkle:version>
             <sparkle:shortVersionString>1.10.23</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.24/Hush-1.10.23.dmg" length="68733362" type="application/octet-stream" sparkle:edSignature="QjhstNjqMOqLAVNgBFZ8BjI0M03ST3lin+x/XLltXsNIbM0TQULAz7KbHjDnVL/9se5EauxLlRpTncK7ZdB2DA=="/>
+            <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.25/Hush-1.10.23.dmg" length="68733362" type="application/octet-stream" sparkle:edSignature="QjhstNjqMOqLAVNgBFZ8BjI0M03ST3lin+x/XLltXsNIbM0TQULAz7KbHjDnVL/9se5EauxLlRpTncK7ZdB2DA=="/>
             <sparkle:deltas>
                 <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.23/Hush72-71.delta" sparkle:deltaFrom="71" length="2467534" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="434544" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="ys1ClYy2nFETlA0b4gCOWx6DPdi3g2ARwEzO6zS8RbhlvkTzcBODouklrhm8b5RrSJSarMiVMpwDwkvNjw1lDA=="/>
                 <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.23/Hush72-70.delta" sparkle:deltaFrom="70" length="2489026" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="434544" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="It1Q5KsYKiqjFevZA4wii17Zup09q28sjprszD/sWRgscyJLR8U8UQQq3hPxE/1EnU+q2TbIrBlaP2J2rAG0Dw=="/>
                 <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.23/Hush72-69.delta" sparkle:deltaFrom="69" length="2488986" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="434544" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="DQxik30XCiX9HaHA9ktbkXxQu4d2V1tngQhUeI67tZBAGdz2fIEfoc2gT3T5bvoLmInHoHhmP+Pdc26G+lL2Cw=="/>
                 <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.23/Hush72-68.delta" sparkle:deltaFrom="68" length="2843914" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="434544" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="7M9wevHe7XOnnkJHTxvS9i2z+IbUF7h1C/fxzSMKgnoIHcvDmzr07GnLJG1e1mn+gJvmgtN3opwC82jHBvSbBg=="/>
                 <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.23/Hush72-67.delta" sparkle:deltaFrom="67" length="2888138" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="434544" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="Tl1qx5O6NZJbAvRecfPRkHfJGG9Kf1AaadI+hsF6X/7rbCR4GKuGTzeS5LLeCvd9am9qh0J7pRoSEZCgoRC5Bg=="/>
-            </sparkle:deltas>
-        </item>
-        <item>
-            <title>1.10.22</title>
-            <pubDate>Sat, 07 Nov 2026 15:01:29 -0600</pubDate>
-            <sparkle:version>71</sparkle:version>
-            <sparkle:shortVersionString>1.10.22</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.24/Hush-1.10.22.dmg" length="68831525" type="application/octet-stream" sparkle:edSignature="fOwBXNks4kE9N53jw7cChf3opKIZ9PRNAQO7GVaCtZ5Jj2gYCf/kZCr7HGn3lQZGiNxCTkZgIlaRa+q94c4KCA=="/>
-            <sparkle:deltas>
-                <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.22/Hush71-70.delta" sparkle:deltaFrom="70" length="2107018" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="434544" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="0+mMJdw6DvCSYVBEykOdZszJCSD0JKTPN0rf5Y+iT2favMIR4CbiW9ZEpRBlx6JhHpj9tyxmmYU46ILaLhyhCQ=="/>
-                <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.22/Hush71-69.delta" sparkle:deltaFrom="69" length="2112350" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="434544" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="Zxw9I7LSKzhGgDn1u977vSmDT10HtIo1JCO0SRNcDsHcqFsOt9bsymjcV8efhm5/heIoTIfpUrhmUUs+fcLZCA=="/>
-                <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.22/Hush71-68.delta" sparkle:deltaFrom="68" length="2666078" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="434544" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="ECBPSwV7mslWgQby8dV9VRX8YMnkQeEJMrLclIPNkeyD4rzFU03XIjYUdycdEHqZJht8SO4w7QZ7Qi+iUP5xAA=="/>
-                <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.22/Hush71-67.delta" sparkle:deltaFrom="67" length="2819230" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="434544" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="/LYGOzVDGud7yL3lD66kZzBZciz7jn9vu7r85ItGbm38bfeVyjpMeJiQ7ApVU7wHb6AeoG0dqtJZcBgGAuXyCQ=="/>
-                <enclosure url="https://github.com/elmehalawi/hush/releases/download/v1.10.22/Hush71-66.delta" sparkle:deltaFrom="66" length="3504610" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="434544" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="XJkrPsRrAbPcAezZ41ueVHl1MQAbQCnJhNKJ/hOKY8cdLI9ctoEibBqca0f81rUcWSvUTJdNpiJCf77ywfhoAA=="/>
             </sparkle:deltas>
         </item>
     </channel>
