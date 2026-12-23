@@ -33,3 +33,482 @@ index b2b984b..137dfcc 100644
    }
  
    return self;
+diff --git a/node_modules/react-native-macos/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm b/node_modules/react-native-macos/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm
+index dce3f15..b20c9b5 100644
+--- a/node_modules/react-native-macos/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm
++++ b/node_modules/react-native-macos/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm
+@@ -28,6 +28,9 @@
+ 
+ #import "RCTConversions.h"
+ #import "RCTFabricComponentsPlugins.h"
++#if TARGET_OS_OSX // [macOS
++#import "RCTSurfaceTouchHandler.h"
++#endif // macOS]
+ 
+ using namespace facebook::react;
+ 
+@@ -49,6 +52,94 @@ @interface RCTParagraphComponentView () <UIEditMenuInteractionDelegate>
+ @end
+ #else // [macOS
+ @interface RCTParagraphComponentView ()
++@end
++
++// The text view that stands in for a selectable paragraph while some of its
++// text is selected, so that selecting, copying, Look Up, Services and so on are
++// all AppKit's own. It only exists during a selection: chats are full of
++// paragraphs, and drawing them without a text view each is much cheaper.
++@interface RCTParagraphSelectionView : NSTextView
++// What had keyboard focus before the selection took it.
++@property (nonatomic, weak) NSResponder *previousResponder;
++@property (nonatomic, copy) void (^onFinish)(BOOL restoreFocus);
++@end
++
++@implementation RCTParagraphSelectionView
++
++// The paragraph gets the mouse events, and passes on those that are for us.
++- (NSView *)hitTest:(NSPoint)point
++{
++  return nil;
++}
++
++- (BOOL)resignFirstResponder
++{
++  BOOL resigned = [super resignFirstResponder];
++  if (resigned && self.onFinish) {
++    // Not now: the window is in the middle of changing first responder.
++    void (^onFinish)(BOOL) = self.onFinish;
++    dispatch_async(dispatch_get_main_queue(), ^{
++      onFinish(NO);
++    });
++  }
++  return resigned;
++}
++
++- (void)keyDown:(NSEvent *)event
++{
++  if (event.keyCode == 53 && self.onFinish) { // Escape
++    self.onFinish(YES);
++    return;
++  }
++  [super keyDown:event];
++}
++
++// Plain text only. The styled version would carry the bubble's colors along,
++// e.g. white text into a white document.
++- (NSArray<NSPasteboardType> *)writablePasteboardTypes
++{
++  return @[ NSPasteboardTypeString ];
++}
++
++// AppKit's version writes nothing when plain text is the only type on offer.
++- (BOOL)writeSelectionToPasteboard:(NSPasteboard *)pasteboard types:(NSArray<NSPasteboardType> *)types
++{
++  NSString *selected = [self.string substringWithRange:self.selectedRange];
++  if (selected.length == 0) {
++    return NO;
++  }
++  [pasteboard clearContents];
++  return [pasteboard setString:selected forType:NSPasteboardTypeString];
++}
++
++// Pasting goes to the field that was being typed in before the selection.
++- (BOOL)canForwardPaste
++{
++  NSResponder *previous = self.previousResponder;
++  return [previous isKindOfClass:[NSTextView class]] && ((NSTextView *)previous).isEditable;
++}
++
++- (void)paste:(id)sender
++{
++  if ([self canForwardPaste] && self.onFinish) {
++    self.onFinish(YES);
++    [NSApp sendAction:@selector(paste:) to:nil from:sender];
++  }
++}
++
++- (BOOL)validateUserInterfaceItem:(id<NSValidatedUserInterfaceItem>)item
++{
++  if (item.action == @selector(paste:)) {
++    return [self canForwardPaste];
++  }
++  return [super validateUserInterfaceItem:item];
++}
++
++- (BOOL)validateMenuItem:(NSMenuItem *)item
++{
++  return [self validateUserInterfaceItem:item];
++}
++
+ @end
+ #endif // [macOS]
+ 
+@@ -57,7 +148,12 @@ @implementation RCTParagraphComponentView {
+   RCTParagraphComponentAccessibilityProvider *_accessibilityProvider;
+ #if !TARGET_OS_OSX // [macOS]
+   UILongPressGestureRecognizer *_longPressGestureRecognizer;
+-#endif // [macOS]
++#else // [macOS
++  RCTParagraphSelectionView *_selectionView;
++  NSTextStorage *_selectionStorage;
++  id _selectionClickMonitor;
++  NSEvent *_pendingMouseDown;
++#endif // macOS]
+   RCTParagraphTextView *_textView;
+ }
+ 
+@@ -127,7 +223,12 @@ - (void)updateProps:(const Props::Shared &)props oldProps:(const Props::Shared &
+     } else {
+       [self disableContextMenu];
+     }
+-#endif // [macOS]
++#else // [macOS
++    if (!newParagraphProps.isSelectable) {
++      [self endSelectionRestoringFocus:YES];
++    }
++    [self.window invalidateCursorRectsForView:self];
++#endif // macOS]
+   }
+ 
+   [super updateProps:props oldProps:oldProps];
+@@ -138,6 +239,9 @@ - (void)updateState:(const State::Shared &)state oldState:(const State::Shared &
+   _textView.state = std::static_pointer_cast<const ParagraphShadowNode::ConcreteState>(state);
+   [_textView setNeedsDisplay];
+   [self setNeedsLayout];
++#if TARGET_OS_OSX // [macOS
++  [self refreshSelectionView];
++#endif // macOS]
+ }
+ 
+ - (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics
+@@ -149,10 +253,17 @@ - (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics
+   _textView.layoutMetrics = _layoutMetrics;
+   [_textView setNeedsDisplay];
+   [self setNeedsLayout];
++#if TARGET_OS_OSX // [macOS
++  [self refreshSelectionView];
++#endif // macOS]
+ }
+ 
+ - (void)prepareForRecycle
+ {
++#if TARGET_OS_OSX // [macOS
++  _pendingMouseDown = nil;
++  [self endSelectionRestoringFocus:YES];
++#endif // macOS]
+   [super prepareForRecycle];
+   _textView.state = nullptr;
+   _accessibilityProvider = nil;
+@@ -283,6 +394,14 @@ - (SharedTouchEventEmitter)touchEventEmitterAtPoint:(CGPoint)point
+     return _eventEmitter;
+   }
+ 
++#if TARGET_OS_OSX // [macOS
++  // A right click on the selection opens the text view's menu. Keep it from JS,
++  // which may well have a menu of its own.
++  if (NSApp.currentEvent.type == NSEventTypeRightMouseDown && [self isPointInSelection:point]) {
++    return nullptr;
++  }
++#endif // macOS]
++
+   const auto &stateData = state->getData();
+   auto textLayoutManager = stateData.layoutManager.lock();
+ 
+@@ -294,6 +413,14 @@ - (SharedTouchEventEmitter)touchEventEmitterAtPoint:(CGPoint)point
+       (RCTTextLayoutManager *)unwrapManagedObject(textLayoutManager->getNativeTextLayoutManager());
+   CGRect frame = RCTCGRectFromRect(_layoutMetrics.getContentFrame());
+ 
++#if TARGET_OS_OSX // [macOS
++  // The lookup below works in the text's own coordinates, so account for padding.
++  if (!CGRectContainsPoint(frame, point)) {
++    return _eventEmitter;
++  }
++  point = CGPointMake(point.x - frame.origin.x, point.y - frame.origin.y);
++#endif // macOS]
++
+   auto eventEmitter = [nativeTextLayoutManager getEventEmitterWithAttributeString:stateData.attributedString
+                                                               paragraphAttributes:_paragraphAttributes
+                                                                             frame:frame
+@@ -307,6 +434,269 @@ - (SharedTouchEventEmitter)touchEventEmitterAtPoint:(CGPoint)point
+   return std::static_pointer_cast<const TouchEventEmitter>(eventEmitter);
+ }
+ 
++#if TARGET_OS_OSX // [macOS
++#pragma mark - Selection
++
++- (BOOL)isSelectable
++{
++  return static_cast<const ParagraphProps &>(*_props).isSelectable;
++}
++
++- (NSTextStorage *)makeSelectionStorage
++{
++  if (!_textView.state) {
++    return nil;
++  }
++  const auto &stateData = _textView.state->getData();
++  auto textLayoutManager = stateData.layoutManager.lock();
++  if (!textLayoutManager) {
++    return nil;
++  }
++  RCTTextLayoutManager *nativeTextLayoutManager =
++      (RCTTextLayoutManager *)unwrapManagedObject(textLayoutManager->getNativeTextLayoutManager());
++  return [nativeTextLayoutManager
++      getTextStorageForAttributedString:stateData.attributedString
++                    paragraphAttributes:_paragraphAttributes
++                                   size:RCTCGRectFromRect(_layoutMetrics.getContentFrame()).size];
++}
++
++- (BOOL)beginSelection
++{
++  if (_selectionView) {
++    return YES;
++  }
++  // The same text system the paragraph draws with, so nothing shifts when the
++  // text view takes over.
++  NSTextStorage *storage = [self makeSelectionStorage];
++  NSTextContainer *container = storage.layoutManagers.firstObject.textContainers.firstObject;
++  if (storage.length == 0 || !container) {
++    return NO;
++  }
++
++  RCTParagraphSelectionView *view =
++      [[RCTParagraphSelectionView alloc] initWithFrame:RCTCGRectFromRect(_layoutMetrics.getContentFrame())
++                                         textContainer:container];
++  view.textContainerInset = NSZeroSize;
++  view.horizontallyResizable = NO;
++  view.verticallyResizable = NO;
++  view.drawsBackground = NO;
++  view.editable = NO;
++  view.selectable = YES;
++
++  // The system selection color vanishes against a bubble filled with something
++  // like the accent color, which is where text is pure white.
++  NSColor *textColor = [[storage attribute:NSForegroundColorAttributeName atIndex:0 effectiveRange:NULL]
++      colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
++  if (textColor && MIN(textColor.redComponent, MIN(textColor.greenComponent, textColor.blueComponent)) > 0.99) {
++    view.selectedTextAttributes = @{NSBackgroundColorAttributeName : [NSColor colorWithWhite:1 alpha:0.35]};
++  }
++
++  NSResponder *previous = self.window.firstResponder;
++  if ([previous isKindOfClass:[NSTextView class]] && ((NSTextView *)previous).isFieldEditor) {
++    // The field editor is shared; focus belongs to the field it's editing.
++    id field = ((NSTextView *)previous).delegate;
++    previous = [field isKindOfClass:[NSResponder class]] ? field : nil;
++  }
++  view.previousResponder = previous;
++
++  __weak __typeof(self) weakSelf = self;
++  __weak RCTParagraphSelectionView *weakView = view;
++  view.onFinish = ^(BOOL restoreFocus) {
++    __typeof(self) strongSelf = weakSelf;
++    if (strongSelf && weakView && strongSelf->_selectionView == weakView) {
++      [strongSelf endSelectionRestoringFocus:restoreFocus];
++    }
++  };
++
++  // Clicking anywhere else drops the selection. Most views don't take focus
++  // when clicked, so losing it isn't enough to go by.
++  _selectionClickMonitor = [NSEvent
++      addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
++                                   handler:^NSEvent *(NSEvent *event) {
++                                     __typeof(self) strongSelf = weakSelf;
++                                     if (strongSelf && event.window == strongSelf.window) {
++                                       NSView *root = strongSelf.window.contentView.superview;
++                                       if ([root hitTest:event.locationInWindow] != strongSelf) {
++                                         [strongSelf endSelectionRestoringFocus:YES];
++                                       }
++                                     }
++                                     return event;
++                                   }];
++
++  _selectionStorage = storage;
++  _selectionView = view;
++  [self addSubview:view];
++  _textView.hidden = YES;
++  return YES;
++}
++
++- (void)endSelectionRestoringFocus:(BOOL)restoreFocus
++{
++  RCTParagraphSelectionView *view = _selectionView;
++  if (!view) {
++    return;
++  }
++  _selectionView = nil;
++  view.onFinish = nil;
++  [NSEvent removeMonitor:_selectionClickMonitor];
++  _selectionClickMonitor = nil;
++
++  NSWindow *window = self.window;
++  if (window.firstResponder == view) {
++    NSResponder *previous = restoreFocus ? view.previousResponder : nil;
++    BOOL canRestore = [previous isKindOfClass:[NSView class]] && ((NSView *)previous).window == window;
++    [window makeFirstResponder:canRestore ? previous : nil];
++  }
++  [view removeFromSuperview];
++  _selectionStorage = nil;
++  _textView.hidden = NO;
++  [_textView setNeedsDisplay];
++}
++
++// Re-rendering a message that has a selection shouldn't lose it, unless the
++// text itself changed.
++- (void)refreshSelectionView
++{
++  if (!_selectionView) {
++    return;
++  }
++  NSTextStorage *storage = [self makeSelectionStorage];
++  if (![storage.string isEqualToString:_selectionStorage.string]) {
++    [self endSelectionRestoringFocus:YES];
++    return;
++  }
++  CGRect frame = RCTCGRectFromRect(_layoutMetrics.getContentFrame());
++  _selectionView.frame = frame;
++  _selectionView.textContainer.size = frame.size;
++  if (![storage isEqualToAttributedString:_selectionStorage]) {
++    NSArray<NSValue *> *ranges = _selectionView.selectedRanges;
++    [_selectionStorage setAttributedString:storage];
++    _selectionView.selectedRanges = ranges;
++  }
++}
++
++- (BOOL)isPointInSelection:(CGPoint)point
++{
++  NSRange selected = _selectionView.selectedRange;
++  if (!_selectionView || selected.length == 0) {
++    return NO;
++  }
++  NSPoint local = [_selectionView convertPoint:point fromView:self];
++  NSLayoutManager *layoutManager = _selectionView.layoutManager;
++  NSRange glyphs = [layoutManager glyphRangeForCharacterRange:selected actualCharacterRange:NULL];
++  __block BOOL inside = NO;
++  [layoutManager enumerateEnclosingRectsForGlyphRange:glyphs
++                             withinSelectedGlyphRange:glyphs
++                                      inTextContainer:_selectionView.textContainer
++                                           usingBlock:^(NSRect rect, BOOL *stop) {
++                                             if (NSPointInRect(local, rect)) {
++                                               inside = YES;
++                                               *stop = YES;
++                                             }
++                                           }];
++  return inside;
++}
++
++// Hands a mouse down to the text view, which then follows the mouse itself
++// until the button is released.
++- (void)trackSelectionWithEvent:(NSEvent *)event
++{
++  _pendingMouseDown = nil;
++  if (![self beginSelection]) {
++    return;
++  }
++
++  // The touch handler won't see the button come up, and dragging over a link
++  // isn't a press on it.
++  for (NSView *view = self; view; view = view.superview) {
++    for (NSGestureRecognizer *recognizer in view.gestureRecognizers) {
++      if ([recognizer isKindOfClass:[RCTSurfaceTouchHandler class]]) {
++        recognizer.enabled = NO;
++        recognizer.enabled = YES;
++      }
++    }
++  }
++
++  RCTParagraphSelectionView *selectionView = _selectionView;
++  [self.window makeFirstResponder:selectionView];
++  [selectionView mouseDown:event];
++
++  if (_selectionView == selectionView && selectionView.selectedRange.length == 0) {
++    [self endSelectionRestoringFocus:YES];
++  }
++}
++
++- (void)mouseDown:(NSEvent *)event
++{
++  if (![self isSelectable] || (event.modifierFlags & NSEventModifierFlagControl)) {
++    [super mouseDown:event];
++    return;
++  }
++
++  BOOL extending = _selectionView && (event.modifierFlags & NSEventModifierFlagShift);
++  CGPoint point = [self convertPoint:event.locationInWindow fromView:nil];
++  if (event.clickCount > 1 || extending || [self isPointInSelection:point]) {
++    [self trackSelectionWithEvent:event];
++    return;
++  }
++
++  // Could be a plain click, on a link say. It's a selection once it moves.
++  [self endSelectionRestoringFocus:YES];
++  _pendingMouseDown = event;
++  [super mouseDown:event];
++}
++
++- (void)mouseDragged:(NSEvent *)event
++{
++  if (_pendingMouseDown) {
++    NSPoint start = _pendingMouseDown.locationInWindow;
++    NSPoint now = event.locationInWindow;
++    if (hypot(now.x - start.x, now.y - start.y) >= 2) {
++      [self trackSelectionWithEvent:_pendingMouseDown];
++      return;
++    }
++  }
++  [super mouseDragged:event];
++}
++
++- (void)mouseUp:(NSEvent *)event
++{
++  _pendingMouseDown = nil;
++  [super mouseUp:event];
++}
++
++- (void)rightMouseDown:(NSEvent *)event
++{
++  if ([self isPointInSelection:[self convertPoint:event.locationInWindow fromView:nil]]) {
++    NSMenu *menu = [_selectionView menuForEvent:event];
++    if (menu) {
++      [NSMenu popUpContextMenu:menu withEvent:event forView:_selectionView];
++    }
++    return;
++  }
++  [self endSelectionRestoringFocus:YES];
++  [super rightMouseDown:event];
++}
++
++- (void)viewWillMoveToWindow:(NSWindow *)newWindow
++{
++  // End it while there's still a window to give focus back in. Re-rendering can
++  // re-add a view to the window it's already in, which is no reason to.
++  if (newWindow != self.window) {
++    [self endSelectionRestoringFocus:YES];
++  }
++  [super viewWillMoveToWindow:newWindow];
++}
++
++- (void)resetCursorRects
++{
++  [super resetCursorRects];
++  if ([self isSelectable]) {
++    [self addCursorRect:self.bounds cursor:NSCursor.IBeamCursor];
++  }
++}
++#endif // macOS]
++
+ #pragma mark - Context Menu
+ 
+ #if !TARGET_OS_OSX // [macOS]
+@@ -354,8 +744,13 @@ - (void)handleLongPress:(UILongPressGestureRecognizer *)gesture
+ 
+ - (BOOL)canBecomeFirstResponder
+ {
++#if !TARGET_OS_OSX // [macOS]
+   const auto &paragraphProps = static_cast<const ParagraphProps &>(*_props);
+   return paragraphProps.isSelectable;
++#else // [macOS
++  // The selection view takes focus instead, and only once there's a selection.
++  return NO;
++#endif // macOS]
+ }
+ 
+ #if !TARGET_OS_OSX // [macOS]

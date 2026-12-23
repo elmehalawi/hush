@@ -127,9 +127,10 @@ class CommandPaletteModule: RCTEventEmitter {
                let chars = event.characters, chars.count == 1,
                let scalar = chars.unicodeScalars.first,
                CharacterSet.letters.contains(scalar) {
-                // Don't intercept if a text field is focused
-                if let responder = NSApp.keyWindow?.firstResponder,
-                   responder is NSTextView {
+                // Don't intercept if a text field is focused. Selected message
+                // text is a text view too, but not one to type in.
+                if let textView = NSApp.keyWindow?.firstResponder as? NSTextView,
+                   textView.isEditable {
                     return event
                 }
                 self.emitLetterTyped(letter: chars)

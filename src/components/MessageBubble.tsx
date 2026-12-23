@@ -116,14 +116,14 @@ function LinkifiedText({text, isOutgoing, mentions, channelId}: {text: string; i
 
   if (finalSegments.length === 1 && finalSegments[0].type === 'text') {
     return (
-      <Text style={[styles.body, {color: c.incomingBody}, isOutgoing && styles.bodyOutgoing]}>
+      <Text selectable style={[styles.body, styles.bodySelectable, {color: c.incomingBody}, isOutgoing && styles.bodyOutgoing]}>
         {text}
       </Text>
     );
   }
 
   return (
-    <Text style={[styles.body, {color: c.incomingBody}, isOutgoing && styles.bodyOutgoing]}>
+    <Text selectable style={[styles.body, styles.bodySelectable, {color: c.incomingBody}, isOutgoing && styles.bodyOutgoing]}>
       {finalSegments.map((seg, i) => {
         if (seg.type === 'url') {
           return (
@@ -987,6 +987,14 @@ const styles = StyleSheet.create({
   },
   body: {
     fontSize: 13,
+  },
+  // Reaches out over the bubble's padding, so that a selection can be started
+  // from just beside the text and not only right on it.
+  bodySelectable: {
+    marginHorizontal: -10,
+    paddingHorizontal: 10,
+    marginVertical: -6,
+    paddingVertical: 6,
   },
   bodyOutgoing: {
     color: 'white',
